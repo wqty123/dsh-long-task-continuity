@@ -35,6 +35,7 @@
     "client.js",
     "src/**",
     "vendor/**",
+    "cordis.patch.yml",
     "cordis.patch.example.yml",
     "THIRD_PARTY_NOTICES.md",
     "README.md",

@@ -21,6 +21,7 @@
 - 预算台账补 wall-clock：`operation.receipt` 未自报 `wallClockMs` 时按 operation 起止推导；治理 wall-clock 与本体 wall-clock 都占用 `maxWallClockMs`，可用量耗尽会在 `blockedBy` 中点名 `wallClock`。
 - Mission 导出预算行现在显示 wall-clock 使用量与上限。
 - DSH peer 范围扩到 `<0.3.1`：当前 0.3.0-rc 宿主不因 prerelease semver 边界被包管理器误拒；缺失 `steer/inject` 的旧宿主仍按可选能力降级。
+- 修复 tarball 安装阻断：`cordis.patch.yml` 现在随包发布，避免宿主读取 `dsh.bundle.patch` overlay 时 ENOENT 并回滚安装。
 - 开发夹具的监听器注销改为读当前列表，避免两个同事件监听器按逆序 dispose 时旧数组复活。
 
 ### 判据
