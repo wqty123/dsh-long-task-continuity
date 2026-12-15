@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
-import { budgetPressure, pressureBucket, renderBudgetNotice, renderExecutionBrief } from '../src/adapter/execution-brief.ts'
+import { budgetPressure, pressureBucket, renderBudgetNotice, renderExecutionBrief, taskDeadlinePressure } from '../src/adapter/execution-brief.ts'
 import { availability, settle } from '../src/core/budget.ts'
-import { apply, req, withClaimedTask } from './fixtures.ts'
+import { NOW, apply, req, withClaimedTask } from './fixtures.ts'
 
 test('开工简报显式携带 deliverable-first、cohort 样本量、预算阈值与证据转交付纪律', () => {
   const { state, taskId, attemptId } = withClaimedTask()
@@ -91,11 +91,42 @@ test('预算压力按最低剩余维度降档，25/10 两档文案都要求停�
   assert.equal(critical, 10)
 })
 
+
+test('派单 deadline 参与预算压力并在开工简报中显式给出剩余时间', () => {
+  const { state, taskId, attemptId } = withClaimedTask()
+  const deadlineAt = NOW + 10 * 60_000
+  const plan = {
+    dispatchId: 'dsp-deadline',
+    taskId,
+    attemptId,
+    createdAt: NOW,
+    deadlineAt,
+  } as unknown as (typeof state.dispatches)[string]
+  const withDeadline = { ...state, dispatches: { ...state.dispatches, [plan.dispatchId]: plan } }
+  const now = NOW + 8 * 60_000
+  const deadline = taskDeadlinePressure(withDeadline, taskId, attemptId, now)
+  assert.ok(deadline)
+  assert.equal(deadline.remainingMs, 2 * 60_000)
+  assert.ok(Math.abs(deadline.ratio - 0.2) < 1e-9)
+
+  const brief = renderExecutionBrief({ state: withDeadline, task: withDeadline.tasks[taskId]!, attempt: withDeadline.attempts[attemptId]!, budget: availability(withDeadline), now })
+  assert.match(brief, /派单截止剩余约 2min/)
+  assert.match(brief, /dsp-deadline/)
+
+  const pressure = budgetPressure(withDeadline, availability(withDeadline), deadline)
+  assert.equal(pressure.dimension, 'deadline')
+  assert.equal(pressureBucket(pressure), 25)
+  const notice = renderBudgetNotice({ task: withDeadline.tasks[taskId]!, attempt: withDeadline.attempts[attemptId]!, budget: availability(withDeadline), pressure, bucket: 25 })
+  assert.match(notice, /deadline/)
+  assert.match(notice, /派单截止剩余约 2min/)
+})
+
 test('执行简报与预算压力提醒都接在装配路径上', () => {
   const source = readFileSync(new URL('../src/index.ts', import.meta.url), 'utf8')
   assert.match(source, /renderExecutionBrief\(/)
   assert.match(source, /inject\.call\(invocation\.agent/)
-  assert.match(source, /budgetPressure\(state, budget\)/)
+  assert.match(source, /taskDeadlinePressure\(state, task\.taskId, attempt\.attemptId/)
+  assert.match(source, /budgetPressure\(state, budget, deadline\)/)
   assert.match(source, /renderBudgetNotice\(/)
   assert.match(source, /messages: \[\.\.\.decision\.messages, notice\]/)
   assert.match(source, /offBudgetPreStep\(\)/)

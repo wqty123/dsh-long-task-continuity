@@ -92,7 +92,7 @@ import { PLUGIN_TOOL_NAMES, ReplayGuard, commandToolFactories, continuityCheckpo
 import { abandonRotation, runRotation, type RotationRunDeps } from './adapter/rotation-runner.ts'
 import { normalizeNativeTasks, nativeTeamIdentity, teamMemberOf, type NativeTeamRosterLike } from './adapter/agent-teams.ts'
 import { FinalTextLedger, decideFinalIntegrity } from './adapter/final-integrity.ts'
-import { budgetPressure, pressureBucket, renderBudgetNotice, renderExecutionBrief } from './adapter/execution-brief.ts'
+import { budgetPressure, pressureBucket, renderBudgetNotice, renderExecutionBrief, taskDeadlinePressure } from './adapter/execution-brief.ts'
 import { compactionPort, type CompactionEngineLike } from './adapter/compaction.ts'
 import { frameFromReadings, postCompactionObservation, retentionListFromState, runQualityChain } from './adapter/quality-runner.ts'
 import { missionLedger, renderMissionMarkdown, renderRecoveryMarkdown, renderTimelineMarkdown } from './views/export.ts'
@@ -298,8 +298,8 @@ export const Config = Schema.object({
     .volatile(),
   budgetPressureNotices: Schema.boolean().default(true)
     .description(
-      'At step boundaries, fold bounded budget-pressure notices into the current step when the scarcest remaining budget dimension drops to 25% and 10%. / ' +
-        '步边界上预算最低剩余维度降到 25% / 10% 时，把一次有界收口提醒并入当前步消息。默认开。',
+      'At step boundaries, fold bounded budget-pressure notices into the current step when the scarcest remaining budget or dispatch-deadline dimension drops to 25% and 10%. / ' +
+        '步边界上预算或派单截止的最低剩余维度降到 25% / 10% 时，把一次有界收口提醒并入当前步消息。默认开。',
     )
     .volatile(),
   replayWindowMs: Schema.number().min(0).default(120_000)
@@ -2438,7 +2438,8 @@ export function apply(ctx: Context, rawConfig: unknown): void {
       const task = state === null || attempt === undefined ? undefined : state.tasks[attempt.taskId]
       if (state !== null && attempt !== undefined && task !== undefined) {
         const budget = availability(state)
-        const pressure = budgetPressure(state, budget)
+        const deadline = taskDeadlinePressure(state, task.taskId, attempt.attemptId, Date.now())
+        const pressure = budgetPressure(state, budget, deadline)
         const bucket = pressureBucket(pressure)
         if (bucket !== 100) {
           const already = budgetPressureSent.get(attempt.attemptId)
