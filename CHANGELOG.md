@@ -12,13 +12,23 @@
 - 修正宿主结构视图：`Agent.steer` 接收 UserMessage，而不是字符串。
 - 修复开发夹具：`make-rig` 的 zod stub 支持 `enum`，`harness` 的每张存储表有独立键空间；harness 现在能跑到 dispose，并新增畸形 final 只注入一次 steering 的端到端冒烟。
 
+### 开工简报、预算压力与 wall-clock 入账
+
+在同一 0.3.2 里补齐长任务失控的前半段：任务一开工就把交付物优先、样本量上限、预算阈值和证据转交付路线送到执行者面前，而不是等超时后再补救。
+
+- `executionBrief=true`（默认）：`task.claim` 成功且宿主 Agent 支持 `inject()` 时，注入一次 `continuity-execution-brief`。简报要求立即建立 source ledger / verification log / dataset / brief 骨架，先声明 cohort 目标样本量，raw JSON/HTML 只能当证据输入，并持续登记 artifact/evidence/checkpoint。
+- `budgetPressureNotices=true`（默认）：步边界读取台账预算，token / 模型调用 / wall-clock 任一最低剩余维度降到 25% 与 10% 时各注入一次有界提醒；25% 停止扩张与新 batch，10% 只允许 finalize partial。
+- 预算台账补 wall-clock：`operation.receipt` 未自报 `wallClockMs` 时按 operation 起止推导；治理 wall-clock 与本体 wall-clock 都占用 `maxWallClockMs`，可用量耗尽会在 `blockedBy` 中点名 `wallClock`。
+- Mission 导出预算行现在显示 wall-clock 使用量与上限。
+- 开发夹具的监听器注销改为读当前列表，避免两个同事件监听器按逆序 dispose 时旧数组复活。
+
 ### 判据
 
-全量 **632 用例 / 630 通过 / 0 失败 / 2 todo**；`tsc` 0 错；`node harness.mjs` 通过，final-integrity 冒烟注入次数 **1**。
+全量 **637 用例 / 635 通过 / 0 失败 / 2 todo**；`tsc` 0 错；`node harness.mjs` 通过，开工简报注入为 **true**，final-integrity 冒烟注入次数 **1**，dispose 后剩余监听为 **无**。
 
 ### 边界
 
-这条 guard 能拦截“轮内本可结束”的空/畸形 final 与完成声称；它不能拦截 benchmark runner 从外面直接杀掉进程的超时。剩余时间/步数预算与 cohort 样本量仍需要 benchmark executor 暴露对应遥测或任务契约。
+这条 guard 能拦截“轮内本可结束”的空/畸形 final 与完成声称；开工简报和预算压力提醒能约束 continuity Actor 的探索扩张。它们仍不能拦截 benchmark runner 从外面直接杀掉进程的超时，也无法读取 runner 的 1500s/步数上限；这两项硬预算与 bu2 复测仍需要 benchmark executor 暴露对应遥测或任务契约。
 
 
 ## 0.3.1 — 2026-10-18
