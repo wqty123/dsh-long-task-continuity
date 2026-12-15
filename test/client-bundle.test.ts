@@ -216,7 +216,7 @@ test('浏览器半：无宿主可选服务时 apply 守卫通过，工具行与�
   const keys = toolviews.map((row) => row.key)
   assert.equal(new Set(keys).size, PLUGIN_TOOL_NAMES.length, '键位不许重复')
   // 集合相等（不比顺序）：卡片面缺一个、多一个、或名字写错都必须在这里失败，
-  // 否则"注册了 22 个工具但只画 21 张卡"这种半接线会一路静默到界面上。
+  // 否则"注册了 23 个工具但只画 22 张卡"这种半接线会一路静默到界面上。
   assert.deepEqual([...keys].sort(), [...PLUGIN_TOOL_NAMES].sort(), '工具卡片面必须与声明清单同一集合')
   for (const row of toolviews) {
     assert.equal(row.locale, CONTINUITY_NS)

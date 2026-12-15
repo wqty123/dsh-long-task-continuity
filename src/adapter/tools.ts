@@ -21,7 +21,8 @@ import type { ContinuityKernel } from '../core/kernel.ts'
 import type { Command, CommandContext, MechanismPatch } from '../core/commands.ts'
 import { fingerprint } from '../core/commands.ts'
 import type { ControlEvent, MissionControl } from '../core/control.ts'
-import type { ActorId, AssumptionChange, ClaimId, ClaimStatus, DecisionBrief, DeliveryEntry, EnvironmentId, EvidenceId, ExperimentId, ExperimentStage, HandlingState, IntegrationId, MechanismClass, MechanismId, MechanismRunId, ObligationStage, RecordCoverage, ResumeId, SearchReceipt, SourceCategory, TaskId, TrialId, VerificationOutcome, WorkKind } from '../core/entities.ts'
+import { derivedId } from '../core/control.ts'
+import type { ActorId, AssumptionChange, ClaimId, ClaimStatus, DecisionBrief, DeliverableKind, DeliveryEntry, EnvironmentId, EvidenceId, ExperimentId, ExperimentStage, HandlingState, IntegrationId, MechanismClass, MechanismId, MechanismRunId, ObligationStage, RecordCoverage, ResumeId, SearchReceipt, SourceCategory, TaskId, TrialId, VerificationOutcome, WorkKind } from '../core/entities.ts'
 import type { AssessInput, EnvironmentInput, EnvironmentPatch, ResumeEvent, ResumeInput } from '../core/environment.ts'
 import type { ConjectureDraft, ConjectureFraming, DeferralReason, ExperimentDraft, ExperimentRevision, ExplorationRegistration, RouteInput, StageEvidence, StrategyDecisionDraft, TrialDraft } from '../core/experiment.ts'
 import type { ClassDecision, MechanismInput, MechanismRunInput, MechanismTransition, TransitionDetail } from '../core/governance.ts'
@@ -741,6 +742,98 @@ export const continuityEvidenceTool = (deps: ToolDeps) =>
     }),
   })
 
+
+export const continuityDeliverableTool = (deps: ToolDeps) =>
+  defineTool({
+    name: 'continuity_deliverable',
+    description: '登记交付物版本并绑定证据。用于 source-ledger/verification-log/dataset/brief；URI、hash、至少一条证据必填。只登记，不验收或发布。',
+    parameters: {
+      taskId: str('任务 ID', true),
+      deliverableKind: { type: 'string', enum: ['source-ledger', 'verification-log', 'dataset', 'brief'], description: '类型', required: true },
+      uri: str('路径、URL 或 artifact URI', true),
+      contentHash: str('内容哈希', true),
+      hashAlgorithm: str('哈希算法'),
+      evidenceRefs: list('证据引用，至少一条', true),
+      evidenceKind: { type: 'string', enum: ['observation', 'reported', 'inference', 'simulated', 'reference_bound'], description: '来源类别' },
+      summary: str('支持关系'),
+      sourceOperationId: str('来源操作 ID'),
+    },
+    output: {
+      schema: commandOutput,
+      render: (_args, value) => [
+        { type: 'text', text: value.applied ? `continuity_deliverable 已提交（修订 ${value.revision}）：${value.reason}` : `continuity_deliverable 未提交：${value.reason}` },
+      ],
+    },
+    isConcurrencySafe: () => false,
+    execute: async (args: {
+      readonly taskId: TaskId
+      readonly deliverableKind: DeliverableKind
+      readonly uri: string
+      readonly contentHash: string
+      readonly hashAlgorithm?: string
+      readonly evidenceRefs: readonly string[]
+      readonly evidenceKind?: SourceCategory
+      readonly summary?: string
+      readonly sourceOperationId?: string
+    }, execution: { readonly agent?: { readonly id?: unknown } }) => {
+      const ctx = await deps.identity(execution)
+      const missionId = deps.defaultMissionId()
+      if (ctx === undefined || missionId === undefined) {
+        return rejected('no-bound-actor：当前会话没有绑定到任何 Actor，或没有默认 Mission')
+      }
+      const state = await deps.kernel.read(missionId)
+      if (state === null || state.tasks[args.taskId] === undefined) return rejected(`任务 ${args.taskId} 不存在`)
+      if (args.uri.trim().length === 0 || args.contentHash.trim().length === 0) return rejected('uri 与 contentHash 必填')
+      const evidenceRefs = args.evidenceRefs.map((item) => item.trim()).filter((item) => item.length > 0)
+      if (evidenceRefs.length === 0) return rejected('正式交付物至少要绑定一条证据引用；没有证据时请先用 continuity_evidence 登记观测或如实报告 blocker')
+
+      const registerBase = {
+        kind: 'artifact.registerVersion',
+        requestId: '',
+        taskId: args.taskId,
+        uri: args.uri,
+        deliverableKind: args.deliverableKind,
+        contentHash: args.contentHash,
+        ...(args.hashAlgorithm === undefined ? {} : { hashAlgorithm: args.hashAlgorithm }),
+        ...(args.sourceOperationId === undefined ? {} : { sourceOperationId: args.sourceOperationId }),
+      } as const
+      const registerFp = fingerprint(registerBase as Command).slice(0, 16)
+      const registerRequestId = `continuity_deliverable:${ctx.actorId}:${registerFp}`
+      const register = await deps.kernel.submit(missionId, { ...registerBase, requestId: registerRequestId } as Command, ctx)
+      if (!register.applied) return rejected(`交付物版本登记失败：${register.reason}`)
+      const artifactId = derivedId('art', registerRequestId)
+      const version = Object.values(register.state.artifacts)
+        .flat()
+        .find((item) => item.artifactId === artifactId)?.version
+      if (version === undefined) return rejected('交付物登记结果无法回读：不要重试，先读 continuity_status aspect=records 核对台账')
+
+      const attachBase = {
+        kind: 'artifact.attachEvidence',
+        requestId: '',
+        artifactId,
+        version,
+        evidenceRefs,
+        ...(args.evidenceKind === undefined ? {} : { evidenceKind: args.evidenceKind }),
+        ...(args.summary === undefined ? {} : { summary: args.summary }),
+      } as const
+      const attachFp = fingerprint(attachBase as Command).slice(0, 16)
+      const attachRequestId = `continuity_deliverable_attach:${ctx.actorId}:${attachFp}`
+      const attach = await deps.kernel.submit(missionId, { ...attachBase, requestId: attachRequestId } as Command, ctx)
+      if (!attach.applied) {
+        return {
+          applied: true,
+          reason: `交付物 ${artifactId} v${version} 已登记，但证据绑定未落地：${attach.reason}；不要重复登记新版本，先核对台账后补绑定`,
+          revision: register.state.revision,
+        }
+      }
+      return {
+        applied: true,
+        reason: `${args.deliverableKind} ${artifactId} v${version} 已登记，并绑定 ${evidenceRefs.length} 条证据线索`,
+        revision: attach.state.revision,
+      }
+    },
+  })
+
 export const continuityClaimTool = (deps: ToolDeps) =>
   commandTool<{
     readonly claimId?: string
@@ -1381,6 +1474,7 @@ export const PLUGIN_TOOL_NAMES: readonly string[] = [
   'continuity_records',
   'continuity_claim_task',
   'continuity_history',
+  'continuity_deliverable',
 ]
 
 /** 注册表：除 `continuity_status` / `continuity_checkpoint` 外的命令入口工具，由 index.ts 逐个注册。 */
@@ -1412,7 +1506,7 @@ export const commandToolFactories = [
  * 口径来源：本机 `<DSH 源码>` @ v0.2.1-alpha.1，
  * `packages/llm/llm-deepseek/src/serialize.ts:159-166` —— 每请求只上行
  * `name / description / parameters`，output schema 不进模型上下文。
- * 度量用 `rotation/brief.ts` 的 `estimateTokens`，覆盖全部 22 个定义。
+ * 度量用 `rotation/brief.ts` 的 `estimateTokens`，覆盖全部 23 个定义。
  * 2026-10-14 实测 4842：v0.5 追加 7 个多路复用工具计入 1079，`continuity_status` 扩 5 个
  * aspect 后原 13 个定义由 3691 涨到 3763（13 个定义时实测 3691，压缩前 3952）。
  * 2026-10-15 追加 `continuity_claim_task`（装载到 web profile 后实测：会话无法自行领取执行权，
@@ -1422,6 +1516,8 @@ export const commandToolFactories = [
  * 2026-10-18 追加 `continuity_review.purpose`（三处审核按用途分开，复审 P1-1：内核要求
  * `purpose=integration` 但入口不传它，Mission 收不了口）：22 个定义合计实测 5267，
  * 只有 `continuity_review` 变动（+29），其余 21 个逐位不变。
+ * 2026-12-15 追加 `continuity_deliverable`（交付物登记 + 证据绑定复合入口）：23 个定义合计实测 5541，
+ * 新增定义计 274，其余 22 个不变。
  * 改动描述或参数后先跑 `test/token-budget.test.ts`，按实测同步本值并在此注明日期。
  */
-export const TOOL_TEXT_TOKEN_BUDGET = 5267
+export const TOOL_TEXT_TOKEN_BUDGET = 5541

@@ -113,17 +113,17 @@ test('G3：工作台按会话定位读原生任务板，三种"读不到"分开'
 })
 
 test('N4：历史回读工具确实注册，且注册面与模型可见名单逐名对齐', () => {
-  // 名单与注册表同源对齐：`2 + commandToolFactories.length + 1` 是装配层的实际注册数。
-  assert.equal(2 + commandToolFactories.length + 1, PLUGIN_TOOL_NAMES.length, 'N4：注册数与 PLUGIN_TOOL_NAMES 不一致')
-  assert.equal(PLUGIN_TOOL_NAMES[PLUGIN_TOOL_NAMES.length - 1], 'continuity_history', 'DS 前缀缓存纪律：新工具只许追加在名单末尾')
+  // 名单与注册表同源对齐：`2 + commandToolFactories.length + 2` 是装配层的实际注册数。
+  assert.equal(2 + commandToolFactories.length + 2, PLUGIN_TOOL_NAMES.length, 'N4：注册数与 PLUGIN_TOOL_NAMES 不一致')
+  assert.equal(PLUGIN_TOOL_NAMES[PLUGIN_TOOL_NAMES.length - 1], 'continuity_deliverable', 'DS 前缀缓存纪律：新工具只许追加在名单末尾')
   const registration = windowOf(INDEX_SOURCE, 'const deps: ToolDeps = {', '个 continuity_* 工具。', '工具注册')
   assertContains(registration, [
     'history: {',
     'currentMissionId: () => missionId()',
     'load: async (id: string) => await kernel.read(id)',
     'snapshot: async (id: string, expectation?: ArchiveExpectation) => await readArchiveSnapshot(archivePort.reader, id, expectation)',
-    // 顺序：status + checkpoint + 命令工具在前，history 追加在末尾（声明列表不能重排）。
-    'const factories = [continuityStatusTool, continuityCheckpointTool, ...commandToolFactories, continuityHistoryTool]',
+    // 顺序：status + checkpoint + 命令工具在前，history/deliverable 只追加在末尾（声明列表不能重排）。
+    'const factories = [continuityStatusTool, continuityCheckpointTool, ...commandToolFactories, continuityHistoryTool, continuityDeliverableTool]',
     'factories.length !== PLUGIN_TOOL_NAMES.length',
   ], 'N4：工具注册')
   assert.ok(!registration.includes('PLUGIN_TOOL_NAMES.length} 个 continuity_*'), 'N4：日志报的必须是实际注册数，不能报名单长度')
