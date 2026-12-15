@@ -17,7 +17,7 @@
 在同一 0.3.2 里补齐长任务失控的前半段：任务一开工就把交付物优先、样本量上限、预算阈值和证据转交付路线送到执行者面前，而不是等超时后再补救。
 
 - `executionBrief=true`（默认）：`task.claim` 成功且宿主 Agent 支持 `inject()` 时，注入一次 `continuity-execution-brief`。简报要求立即建立 source ledger / verification log / dataset / brief 骨架，先声明 cohort 目标样本量，raw JSON/HTML 只能当证据输入，并持续登记 artifact/evidence/checkpoint。
-- `budgetPressureNotices=true`（默认）：步边界读取台账预算，token / 模型调用 / wall-clock 任一最低剩余维度降到 25% 与 10% 时，把一次有界提醒并入当前步消息；25% 停止扩张与新 batch，10% 只允许 finalize partial。
+- `budgetPressureNotices=true`（默认）：步边界读取台账预算，token / 模型调用 / wall-clock / 派单 deadline 任一最低剩余维度降到 25% 与 10% 时，把一次有界提醒并入当前步消息；25% 停止扩张与新 batch，10% 只允许 finalize partial。
 - 预算台账补 wall-clock：`operation.receipt` 未自报 `wallClockMs` 时按 operation 起止推导；治理 wall-clock 与本体 wall-clock 都占用 `maxWallClockMs`，可用量耗尽会在 `blockedBy` 中点名 `wallClock`。
 - Mission 导出预算行现在显示 wall-clock 使用量与上限。
 - DSH peer 范围扩到 `<0.3.1`：当前 0.3.0-rc 宿主不因 prerelease semver 边界被包管理器误拒；缺失 `steer/inject` 的旧宿主仍按可选能力降级。
@@ -31,7 +31,7 @@
 
 ### 边界
 
-这条 guard 能拦截“轮内本可结束”的空/畸形 final 与完成声称；开工简报和预算压力提醒能约束 continuity Actor 的探索扩张。它们仍不能拦截 benchmark runner 从外面直接杀掉进程的超时，也无法读取 runner 的 1500s/步数上限；这两项硬预算与 bu2 复测仍需要 benchmark executor 暴露对应遥测或任务契约。
+这条 guard 能拦截“轮内本可结束”的空/畸形 final 与完成声称；开工简报和预算压力提醒能约束 continuity Actor 的探索扩张；runner 只要把硬截止写进派单 `deadlineAt`，剩余时间就会进入简报与 25%/10% 降档。它们仍不能拦截 benchmark runner 从外面直接杀掉进程的超时，也无法在 runner 不写 deadline/遥测时凭空读取 1500s/步数上限；步数预算与 bu2 复测仍需要 benchmark executor 暴露对应任务契约。
 
 
 ## 0.3.1 — 2026-10-18

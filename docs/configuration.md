@@ -38,5 +38,5 @@
 | `finalClosureGuard` | `true` | 轮末收口守卫：空 final / 畸形序列化工具调用 / 自称完成但台账仍有缺口时，追加有界 steering 要求闭环或诚实 partial |
 | `finalClosureMaxSteers` | `1` | 每轮最多追加几次收口 steering；`0` = 不注入 |
 | `executionBrief` | `true` | 认领 Attempt 时注入一次开工简报：deliverable-first 骨架、cohort 样本量、预算阈值与证据转交付纪律 |
-| `budgetPressureNotices` | `true` | token / 模型调用 / wall-clock 任一剩余维度降到 25% / 10% 时，在步边界把停止扩张并 finalize partial 的提醒并入当前步消息 |
+| `budgetPressureNotices` | `true` | token / 模型调用 / wall-clock / 派单 deadline 任一剩余维度降到 25% / 10% 时，在步边界把停止扩张并 finalize partial 的提醒并入当前步消息 |
 | `replayWindowMs` | `120000` | 超时重放的防护窗口：同内容命令在窗口内落地过就退回"先核对"，不重复写。`0` = 关闭 |
