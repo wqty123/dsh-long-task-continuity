@@ -74,6 +74,7 @@ import {
   toolGuard,
   memberCreationGuard,
   type AdmissionSnapshot,
+  type PreStepDecisionLike,
   type PreStepHost,
   type SeedMessageFactory,
 } from './adapter/dsh.ts'
@@ -91,6 +92,7 @@ import { PLUGIN_TOOL_NAMES, ReplayGuard, commandToolFactories, continuityCheckpo
 import { abandonRotation, runRotation, type RotationRunDeps } from './adapter/rotation-runner.ts'
 import { normalizeNativeTasks, nativeTeamIdentity, teamMemberOf, type NativeTeamRosterLike } from './adapter/agent-teams.ts'
 import { FinalTextLedger, decideFinalIntegrity } from './adapter/final-integrity.ts'
+import { budgetPressure, pressureBucket, renderBudgetNotice, renderExecutionBrief } from './adapter/execution-brief.ts'
 import { compactionPort, type CompactionEngineLike } from './adapter/compaction.ts'
 import { frameFromReadings, postCompactionObservation, retentionListFromState, runQualityChain } from './adapter/quality-runner.ts'
 import { missionLedger, renderMissionMarkdown, renderRecoveryMarkdown, renderTimelineMarkdown } from './views/export.ts'
@@ -288,6 +290,18 @@ export const Config = Schema.object({
   finalClosureMaxSteers: Schema.number().min(0).max(3).step(1).default(1)
     .description('Maximum final-integrity steering injections per turn. 0 disables steering. / 每轮最多追加几次收口 steering；0 表示不注入。')
     .volatile(),
+  executionBrief: Schema.boolean().default(true)
+    .description(
+      'Inject a one-time execution brief when a continuity attempt is claimed: deliverable-first skeleton, cohort sample planning, budget thresholds, and evidence-to-deliverable discipline. / ' +
+        '认领 Attempt 时注入一次开工简报：交付物骨架、样本量规划、预算阈值与证据转交付纪律。默认开。',
+    )
+    .volatile(),
+  budgetPressureNotices: Schema.boolean().default(true)
+    .description(
+      'At step boundaries, inject bounded budget-pressure notices when the scarcest remaining budget dimension drops to 25% and 10%. / ' +
+        '步边界上预算最低剩余维度降到 25% / 10% 时注入一次有界收口提醒。默认开。',
+    )
+    .volatile(),
   replayWindowMs: Schema.number().min(0).default(120_000)
     .description(
       'Suspected-replay window for continuity write commands: a command whose content already landed within this ' +
@@ -341,6 +355,8 @@ interface Settings {
   teamBoardMirrorSession: string
   finalClosureGuard: boolean
   finalClosureMaxSteers: number
+  executionBrief: boolean
+  budgetPressureNotices: boolean
   replayWindowMs: number
   hostLockPath: string
 }
@@ -384,6 +400,8 @@ function normalize(raw: unknown): Settings {
     teamBoardMirrorSession: typeof value.teamBoardMirrorSession === 'string' ? value.teamBoardMirrorSession.trim() : '',
     finalClosureGuard: bool('finalClosureGuard', true),
     finalClosureMaxSteers: pick('finalClosureMaxSteers', 1),
+    executionBrief: bool('executionBrief', true),
+    budgetPressureNotices: bool('budgetPressureNotices', true),
     replayWindowMs: pick('replayWindowMs', 120_000),
     hostLockPath: typeof value.hostLockPath === 'string' ? value.hostLockPath.trim() : '',
   }
@@ -615,6 +633,7 @@ export function apply(ctx: Context, rawConfig: unknown): void {
     const ledger = new ToolEventLedger()
     const finalTexts = new FinalTextLedger()
     const finalRecovery = new Map<string, number>()
+    const budgetPressureSent = new Map<string, 25 | 10>()
     const watermark = new SessionWatermark()
     const guards = new Map<string, GuardState>()
     const running = new Set<string>()
@@ -1637,7 +1656,24 @@ export function apply(ctx: Context, rawConfig: unknown): void {
         case 'claim': {
           const taskId = arg.trim()
           if (taskId.length === 0) return bad(`用法：/continuity ${verb} <taskId>`)
-          return ok(await submitText(id, { kind: verb === 'approve' ? 'task.approve' : 'task.claim', requestId: mintId('req'), taskId }, invocationCtx))
+          const submitted = await submitText(id, { kind: verb === 'approve' ? 'task.approve' : 'task.claim', requestId: mintId('req'), taskId }, invocationCtx)
+          if (verb === 'claim' && settingsOf().executionBrief && submitted.startsWith('已提交')) {
+            const after = await kernel.read(id)
+            const attempt = after === null
+              ? undefined
+              : Object.values(after.attempts)
+                .filter((item) => item.actorId === invocationCtx.actorId && item.taskId === taskId && !isTerminalAttempt(item.status))
+                .sort((left, right) => right.createdAt - left.createdAt)[0]
+            const task = after?.tasks[taskId]
+            const inject = (invocation.agent as { inject?: (message: unknown) => void } | undefined)?.inject
+            if (after !== null && attempt !== undefined && task !== undefined && inject !== undefined) {
+              inject.call(invocation.agent, createUserMessage({
+                content: [{ type: 'text', text: renderExecutionBrief({ state: after, task, attempt, budget: availability(after) }) }],
+                source: { kind: 'plugin', plugin: name } as never,
+              }))
+            }
+          }
+          return ok(submitted)
         }
         case 'checkpoint': {
           const [step = '（未提供）', nextAction = '（未提供）'] = arg.split('|').map((part) => part.trim())
@@ -2385,6 +2421,40 @@ export function apply(ctx: Context, rawConfig: unknown): void {
       forget(sessionIdOf(session))
       return undefined
     })
+    const offBudgetPreStep = on('agent/pre-step', async (payload: { agent?: unknown }, next: () => Promise<PreStepDecisionLike>) => {
+      const decision = await next()
+      const s = settingsOf()
+      if (!s.budgetPressureNotices || decision.kind !== 'enter') return decision
+      const sessionId = sessionIdOf(payload.agent)
+      const state = sessionId === undefined ? null : cachedState()
+      const actor = state === null || sessionId === undefined
+        ? undefined
+        : Object.values(state.actors).find((item) => item.sessionId === sessionId && !item.retired)
+      const attempt = state === null || actor === undefined
+        ? undefined
+        : Object.values(state.attempts)
+          .filter((item) => item.actorId === actor.actorId && !isTerminalAttempt(item.status))
+          .sort((left, right) => right.updatedAt - left.updatedAt)[0]
+      const task = state === null || attempt === undefined ? undefined : state.tasks[attempt.taskId]
+      const inject = (payload.agent as { inject?: (message: unknown) => void } | undefined)?.inject
+      if (state !== null && attempt !== undefined && task !== undefined && inject !== undefined) {
+        const budget = availability(state)
+        const pressure = budgetPressure(state, budget)
+        const bucket = pressureBucket(pressure)
+        if (bucket !== 100) {
+          const already = budgetPressureSent.get(attempt.attemptId)
+          if (already === undefined || bucket < already) {
+            budgetPressureSent.set(attempt.attemptId, bucket)
+            inject.call(payload.agent, createUserMessage({
+              content: [{ type: 'text', text: renderBudgetNotice({ task, attempt, budget, pressure, bucket }) }],
+              source: { kind: 'plugin', plugin: name } as never,
+            }))
+            logger.info(`${name}: budget-pressure 已注入一次收口提醒（actor=${actor?.actorId ?? '?'} task=${task.taskId} attempt=${attempt.attemptId} bucket=${bucket}）。`)
+          }
+        }
+      }
+      return decision
+    })
     const offPreStep = on('agent/pre-step', preStepGuard(preStepHostFor, (agent) => sessionIdOf(agent)))
     const offTurnStopping = on('agent/turn-stopping', ({ agent, turn }: { agent?: unknown; turn?: unknown }) => {
       const s = settingsOf()
@@ -2565,6 +2635,7 @@ export function apply(ctx: Context, rawConfig: unknown): void {
       for (const dispose of extraDisposers) dispose()
       for (const dispose of routeDisposers) void dispose()
       offPreStep()
+      offBudgetPreStep()
       offTurnStopping()
       offSessionDisposed()
       offAgentDisposed()
@@ -2577,6 +2648,7 @@ export function apply(ctx: Context, rawConfig: unknown): void {
       ledger.clear()
       finalTexts.clear()
       finalRecovery.clear()
+      budgetPressureSent.clear()
       watermark.clear()
       activeRotations.clear()
       // 先放锁再关域：放锁失败（比如文件已被手动清掉）不能挡住存储域关闭。

@@ -30,6 +30,8 @@ const openGaps: ClosureGap = {
   openObligations: ['obl_1 owner=lead stage=running'],
 }
 
+const testBudget = { tokensAvailable: 1000, callsAvailable: 2, wallClockAvailable: 30 * 60_000, retryAvailable: 1, mailboxAvailable: 10, blockedBy: [] }
+
 test('序列化工具调用识别：JSON、半截 JSON 与 XML 包装都算畸形最终答复', () => {
   assert.equal(looksLikeSerializedToolCall('{"name":"dsh_browser_open","arguments":{"url":"https://example.com"}}'), true)
   assert.equal(looksLikeSerializedToolCall('{"tool":"run_code","parameters":{"code":"…"'), true)
@@ -57,7 +59,7 @@ test('decideFinalIntegrity：普通进展轮即使有缺口也不拦截', () => 
     completionAttention: false,
     recoveryCount: 0,
     maxRecoverySteps: 1,
-    budget: { tokensAvailable: 1000, callsAvailable: 2 },
+    budget: testBudget,
   })
   assert.equal(decision.kind, 'none')
 })
@@ -69,7 +71,7 @@ test('decideFinalIntegrity：自称完成且台账有缺口时给有界收口 st
     completionAttention: false,
     recoveryCount: 0,
     maxRecoverySteps: 1,
-    budget: { tokensAvailable: 1000, callsAvailable: 2 },
+    budget: testBudget,
   })
   assert.equal(decision.kind, 'steer')
   if (decision.kind !== 'steer') return

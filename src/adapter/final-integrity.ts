@@ -1,3 +1,4 @@
+import type { BudgetAvailability } from '../core/budget.ts'
 import type { ClosureGap } from '../core/completion.ts'
 import type { SessionEventLike } from '../rotation/facts.ts'
 
@@ -127,7 +128,7 @@ export interface FinalIntegrityInput {
   readonly completionAttention: boolean
   readonly recoveryCount: number
   readonly maxRecoverySteps: number
-  readonly budget?: { readonly tokensAvailable: number; readonly callsAvailable: number }
+  readonly budget?: BudgetAvailability
 }
 
 export type FinalIntegrityDecision =
@@ -150,7 +151,7 @@ export function decideFinalIntegrity(input: FinalIntegrityInput): FinalIntegrity
     ...(gaps.length === 0 ? [] : ['未闭环缺口：', ...gaps.map((line) => `- ${line}`)]),
     input.budget === undefined
       ? '预算读数不可用：不要扩大任务范围。'
-      : `预算剩余约 ${input.budget.tokensAvailable} tokens / ${input.budget.callsAvailable} 次模型调用：只做必要收尾，不要扩大范围。`,
+      : `预算剩余约 ${input.budget.tokensAvailable} tokens / ${input.budget.callsAvailable} 次模型调用 / ${Math.floor(input.budget.wallClockAvailable / 60_000)} 分钟 wall-clock：只做必要收尾，不要扩大范围。`,
     '下一步只做收口：登记 checkpoint/证据/产物/承诺，或明确哪些项无法完成并登记 blocker/obligation；然后给用户一份诚实最终答复。',
     '禁止把 JSON/XML 形式的工具调用当作最终答复输出；禁止在缺口未说明时声称任务已完成。若只能部分完成，明确写 partial、已验证事实、剩余缺口与下一步。',
   ]

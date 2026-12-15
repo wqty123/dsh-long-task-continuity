@@ -1,6 +1,6 @@
 # 配置项
 
-全部 31 项，在 DSH 设置的插件页里改（插件 → dsh-long-task-continuity）。
+全部 33 项，在 DSH 设置的插件页里改（插件 → dsh-long-task-continuity）。
 
 **多数项改完即生效**；下面这几项在装载时取成一次性快照，**需要重新装载插件**才生效：
 `outboxDrainMs`、`leaseHeartbeatMs`、`teamBoardMirrorMs`、`leaseExpiryMs`、`hostLockPath`。
@@ -37,4 +37,6 @@
 | `teamBoardMirrorSession` | 空 | 写任务板时充当 caller 的会话；留空用 Lead Actor 绑定的会话 |
 | `finalClosureGuard` | `true` | 轮末收口守卫：空 final / 畸形序列化工具调用 / 自称完成但台账仍有缺口时，追加有界 steering 要求闭环或诚实 partial |
 | `finalClosureMaxSteers` | `1` | 每轮最多追加几次收口 steering；`0` = 不注入 |
+| `executionBrief` | `true` | 认领 Attempt 时注入一次开工简报：deliverable-first 骨架、cohort 样本量、预算阈值与证据转交付纪律 |
+| `budgetPressureNotices` | `true` | token / 模型调用 / wall-clock 任一剩余维度降到 25% / 10% 时，在步边界注入一次停止扩张并 finalize partial 的提醒 |
 | `replayWindowMs` | `120000` | 超时重放的防护窗口：同内容命令在窗口内落地过就退回"先核对"，不重复写。`0` = 关闭 |

@@ -673,7 +673,7 @@ export type Command =
   /** 发布不是登记成功：需要覆盖 `publish` 动作的有效授权（§8、§22.8）。 */
   | { readonly kind: 'artifact.requestPublish'; readonly requestId: string; readonly artifactId: ArtifactId; readonly version: number; readonly grantId: GrantId; readonly targetIdentity?: string }
   | { readonly kind: 'operation.intent'; readonly requestId: string; readonly taskId: string; readonly operationKind: string; readonly target: string; readonly intent: string; readonly idempotencyKey: string; readonly retryable: boolean; readonly reconcileMethod?: string; readonly reserveTokens?: number; readonly reserveCalls?: number; readonly action?: GrantAction; readonly grantId?: GrantId; readonly targetIdentity?: string; readonly environment?: string }
-  | { readonly kind: 'operation.receipt'; readonly requestId: string; readonly operationId: OperationId; readonly status: 'succeeded' | 'failed'; readonly resultRef?: string; readonly externalPhase?: Operation['externalPhase']; readonly usage?: { readonly inputTokens: number; readonly outputTokens: number; readonly cacheReadTokens: number; readonly calls: number } }
+  | { readonly kind: 'operation.receipt'; readonly requestId: string; readonly operationId: OperationId; readonly status: 'succeeded' | 'failed'; readonly resultRef?: string; readonly externalPhase?: Operation['externalPhase']; readonly usage?: { readonly inputTokens: number; readonly outputTokens: number; readonly cacheReadTokens: number; readonly calls: number; readonly wallClockMs?: number } }
   | { readonly kind: 'operation.reconcile'; readonly requestId: string; readonly operationId: OperationId; readonly verdict: 'executed' | 'not_executed' | 'still_unknown'; readonly resultRef?: string }
   | { readonly kind: 'delegate.start'; readonly requestId: string; readonly taskId: string; readonly nativeRunId?: string; readonly childSessionId?: string; readonly dispatchId?: DispatchId }
   | { readonly kind: 'delegate.collect'; readonly requestId: string; readonly taskId: string; readonly resultRefs: readonly string[]; readonly evidenceRefs?: readonly EvidenceId[] }
@@ -1752,7 +1752,8 @@ export function transition(state: MissionControl, cmd: Command, ctx: CommandCont
         resultRef: cmd.resultRef ?? op.resultRef,
         finishedAt: now,
       }
-      const budget = cmd.usage === undefined ? releaseReservation(base.budget, op.operationId, true) : settle(base.budget, op.operationId, cmd.usage)
+      const usage = cmd.usage === undefined ? undefined : { ...cmd.usage, wallClockMs: cmd.usage.wallClockMs ?? Math.max(0, now - op.startedAt) }
+      const budget = usage === undefined ? releaseReservation(base.budget, op.operationId, true) : settle(base.budget, op.operationId, usage)
       let grants = base.grants
       if (cmd.status === 'succeeded' && op.grantId !== undefined) {
         const grant = base.grants[op.grantId]

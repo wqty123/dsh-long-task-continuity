@@ -17,6 +17,7 @@
 - **原生 Agent Team 接入**：任务板只读合并；成员在 `team/member` 事件出现时自动登记为 Actor，此后其受管写入按身份校验。
 - **纪律经提示词层送达**：团队纪律写入 `$DSH_HOME/AGENTS.md`，随每个请求注入。
 - **轮末收口守卫**：空 final、畸形序列化工具调用，或自称完成但 checkpoint / 证据 / 承诺仍有缺口时，在 `agent/turn-stopping` 追加一次有界 steering，要求闭环或诚实输出 partial；每轮默认最多 1 次。
+- **开工简报与预算压力提醒**：认领 Attempt 时注入 deliverable-first、cohort 样本量与 evidence→deliverable 纪律；token / 模型调用 / wall-clock 任一剩余维度降到 25% / 10% 时，在步边界注入一次停止扩张并 finalize partial 的提醒。
 
 ## 边界
 
@@ -58,7 +59,7 @@ dsh plugin --profile web add dsh-long-task-continuity
 | 目标 | 入口 |
 | --- | --- |
 | 22 个工具、命令组、参数写法 | [工具与命令](docs/tools.md) |
-| 31 项配置的含义、默认值与生效时机 | [配置项](docs/configuration.md) |
+| 33 项配置的含义、默认值与生效时机 | [配置项](docs/configuration.md) |
 | 每一版的改动与原因 | [CHANGELOG.md](CHANGELOG.md) |
 | 第三方归属与许可 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
 

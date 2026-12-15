@@ -47,6 +47,7 @@ const agentOf = (id) => {
     whenIdle: async () => undefined,
     followup: async (message) => { session.messages.push(message) },
     steer: (message) => { session.messages.push(message) },
+    inject: (message) => { session.messages.push(message) },
   }
 }
 
@@ -99,7 +100,7 @@ const ctx = {
     const list = listeners.get(event) ?? []
     list.push(listener)
     listeners.set(event, list)
-    return () => listeners.set(event, list.filter((item) => item !== listener))
+    return () => listeners.set(event, (listeners.get(event) ?? []).filter((item) => item !== listener))
   },
   commands: {
     register: (definition) => { commands[definition.name] = definition; return () => { delete commands[definition.name] } },
@@ -119,6 +120,15 @@ const ctx = {
 }
 
 const emit = async (event, ...args) => {
+  if (event === 'agent/pre-step') {
+    const [payload, terminalNext] = args
+    const chain = async (index) => {
+      const listener = (listeners.get(event) ?? [])[index]
+      if (listener === undefined) return terminalNext()
+      return listener(payload, () => chain(index + 1))
+    }
+    return chain(0)
+  }
   for (const listener of listeners.get(event) ?? []) await listener(...args)
 }
 
@@ -162,6 +172,9 @@ const taskId = /taskId=(tsk_[0-9a-f-]+)/u.exec(String(timeline.text))?.[1]
 console.log(`  解析到 taskId=${String(taskId)}`)
 await run(`approve ${String(taskId)}`)
 await run(`claim ${String(taskId)}`)
+const firstBriefHit = (sessions.get('session-s1')?.messages ?? []).some((message) => (message.content ?? []).some((part) => String(part.text ?? '').includes('continuity-execution-brief')))
+console.log(`  开工简报注入：${firstBriefHit}`)
+if (!firstBriefHit) throw new Error('execution brief 冒烟失败：claim 后没有注入开工简报')
 await run('checkpoint 冒烟进行到 claim | 跑一次手动轮换')
 
 await emit('session/event', sessions.get('session-s1'), { type: 'tool/call', seq: 1, time: Date.now(), data: { callId: 'c1', toolName: 'write_file', arguments: { path: 'E:/fake-work/a.md', content: 'x' } } })
