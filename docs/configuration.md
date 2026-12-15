@@ -1,6 +1,6 @@
 # 配置项
 
-全部 29 项，在 DSH 设置的插件页里改（插件 → dsh-long-task-continuity）。
+全部 31 项，在 DSH 设置的插件页里改（插件 → dsh-long-task-continuity）。
 
 **多数项改完即生效**；下面这几项在装载时取成一次性快照，**需要重新装载插件**才生效：
 `outboxDrainMs`、`leaseHeartbeatMs`、`teamBoardMirrorMs`、`leaseExpiryMs`、`hostLockPath`。
@@ -35,4 +35,6 @@
 | `teamBoardMirror` | `false` | 把台账行投影进宿主的原生任务板（「编队」页因此就是台账）。开关每次现读，关掉不必重启 |
 | `teamBoardMirrorMs` | `30000` | 投影节拍。`> 0` 才起定时器 |
 | `teamBoardMirrorSession` | 空 | 写任务板时充当 caller 的会话；留空用 Lead Actor 绑定的会话 |
+| `finalClosureGuard` | `true` | 轮末收口守卫：空 final / 畸形序列化工具调用 / 自称完成但台账仍有缺口时，追加有界 steering 要求闭环或诚实 partial |
+| `finalClosureMaxSteers` | `1` | 每轮最多追加几次收口 steering；`0` = 不注入 |
 | `replayWindowMs` | `120000` | 超时重放的防护窗口：同内容命令在窗口内落地过就退回"先核对"，不重复写。`0` = 关闭 |

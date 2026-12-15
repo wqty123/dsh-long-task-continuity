@@ -46,7 +46,7 @@ export interface AgentLike {
   readonly id?: string
   followup(message: UserMessageLike): unknown
   whenIdle(): Promise<void>
-  steer?(reason?: string): void
+  steer?(message: UserMessageLike): void
   cancel?(reason?: string): unknown
   readonly session: SessionHandle
   readonly ctx?: unknown

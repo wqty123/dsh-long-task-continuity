@@ -2,7 +2,7 @@
   <img src="https://img.shields.io/github/stars/wqty123/dsh-long-task-continuity?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="GitHub stars">
   <img src="https://img.shields.io/badge/license-MIT-2EA44F?style=flat" alt="MIT License">
   <img src="https://img.shields.io/badge/DSH-Plugin-47848F?style=flat" alt="DeepSeek Harness plugin">
-  <img src="https://img.shields.io/badge/version-0.2.7-4493F8?style=flat-square" alt="version 0.2.7">
+  <img src="https://img.shields.io/badge/version-0.3.2-4493F8?style=flat-square" alt="version 0.3.2">
 </p>
 
 <h3 align="center">DeepSeek Harness 的<b>长期任务连续性台账</b></h3>
@@ -16,6 +16,7 @@
 - **会话轮换与压缩协调**：压力跨档时先核对已写入内容能否回读，再决定轮换或压缩；同一 Actor 串行协调。
 - **原生 Agent Team 接入**：任务板只读合并；成员在 `team/member` 事件出现时自动登记为 Actor，此后其受管写入按身份校验。
 - **纪律经提示词层送达**：团队纪律写入 `$DSH_HOME/AGENTS.md`，随每个请求注入。
+- **轮末收口守卫**：空 final、畸形序列化工具调用，或自称完成但 checkpoint / 证据 / 承诺仍有缺口时，在 `agent/turn-stopping` 追加一次有界 steering，要求闭环或诚实输出 partial；每轮默认最多 1 次。
 
 ## 边界
 
@@ -57,7 +58,7 @@ dsh plugin --profile web add dsh-long-task-continuity
 | 目标 | 入口 |
 | --- | --- |
 | 22 个工具、命令组、参数写法 | [工具与命令](docs/tools.md) |
-| 29 项配置的含义、默认值与生效时机 | [配置项](docs/configuration.md) |
+| 31 项配置的含义、默认值与生效时机 | [配置项](docs/configuration.md) |
 | 每一版的改动与原因 | [CHANGELOG.md](CHANGELOG.md) |
 | 第三方归属与许可 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
 

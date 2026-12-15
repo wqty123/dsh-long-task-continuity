@@ -1,5 +1,26 @@
 # 变更记录
 
+## 0.3.2 — 2026-12-15
+
+### 轮末 Final Integrity Guard
+
+宿主/执行器侧补一条实际可装载的收口机制：continuity Actor 的轮次即将结束时，如果最终答复为空、像被序列化出来的工具调用，或最终文本自称完成但台账仍有 checkpoint / 证据 / 承诺 / 交付缺口，插件通过 `agent/turn-stopping` 追加一次有界 steering。steering 明确给出剩余 token / 模型调用预算，要求只做必要收口；无法闭环时必须输出诚实的 partial，不得把 JSON/XML 工具调用当作 final，也不得在缺口未说明时声称完成。
+
+- 默认开启：`finalClosureGuard=true`；每轮最多 1 次，可用 `finalClosureMaxSteers` 调整或关闭。
+- 普通进展轮不拦截：只有畸形/空 final 总是拦截；收口缺口只在任务已进入 submitted/completed 或最终文本自称完成时介入。
+- 修正 `closureGaps` 的作用域：`unverifiedSubmits` 现在只算本任务，不再被无关任务的待验收状态误伤。
+- 修正宿主结构视图：`Agent.steer` 接收 UserMessage，而不是字符串。
+- 修复开发夹具：`make-rig` 的 zod stub 支持 `enum`，`harness` 的每张存储表有独立键空间；harness 现在能跑到 dispose，并新增畸形 final 只注入一次 steering 的端到端冒烟。
+
+### 判据
+
+全量 **632 用例 / 630 通过 / 0 失败 / 2 todo**；`tsc` 0 错；`node harness.mjs` 通过，final-integrity 冒烟注入次数 **1**。
+
+### 边界
+
+这条 guard 能拦截“轮内本可结束”的空/畸形 final 与完成声称；它不能拦截 benchmark runner 从外面直接杀掉进程的超时。剩余时间/步数预算与 cohort 样本量仍需要 benchmark executor 暴露对应遥测或任务契约。
+
+
 ## 0.3.1 — 2026-10-18
 
 按 0.3.0 复审修 P1-1、P1-2、P2-3。**P1-1 是 0.3.0 引入的回归，先修它。**

@@ -10,19 +10,22 @@
 //    结论：自动侧要入场必须显式声明这三项口径，本包不替宿主猜。
 import { apply } from './src/index.ts'
 
-const records = new Map()
-const kv = () => ({
-  get: (key) => records.get(key),
-  put: async (key, value) => { records.set(key, value) },
-  update: async (key, fn) => {
-    const current = records.get(key)
-    if (current === undefined) throw new Error(`missing key ${key}`)
-    const next = fn(current)
-    records.set(key, next)
-    return next
-  },
-  entries: () => records.entries(),
-})
+const tables = new Map()
+const kv = () => {
+  const rows = new Map()
+  return {
+    get: (key) => rows.get(key),
+    put: async (key, value) => { rows.set(key, value) },
+    update: async (key, fn) => {
+      const current = rows.get(key)
+      if (current === undefined) throw new Error(`missing key ${key}`)
+      const next = fn(current)
+      rows.set(key, next)
+      return next
+    },
+    entries: () => rows.entries(),
+  }
+}
 
 const pressure = { contextWindow: 500_000, pressureTokens: 120_000, surfaceTokens: 20_000, sampledSurfaceTokens: 20_000 }
 let turnCount = 0
@@ -43,6 +46,7 @@ const agentOf = (id) => {
     session,
     whenIdle: async () => undefined,
     followup: async (message) => { session.messages.push(message) },
+    steer: (message) => { session.messages.push(message) },
   }
 }
 
@@ -102,7 +106,13 @@ const ctx = {
   },
   storageDomain: {
     open: async () => ({
-      table: (name) => (services.storageTable ??= kv()),
+      table: (name) => {
+        const existing = tables.get(name)
+        if (existing !== undefined) return existing
+        const created = kv()
+        tables.set(name, created)
+        return created
+      },
       close: async () => undefined,
     }),
   },
@@ -196,6 +206,31 @@ const state2 = await provided.continuity.kernel.read(provided.continuity.mission
 const rot2 = Object.values(state2.rotations).filter((r) => r.actorId === 'lead-s2b')
 console.log(`  lead-s2b 轮换：${rot2.map((r) => `${r.rotationId} ${r.phases.join('>')}`).join(' | ') || '（无）'}`)
 console.log(`  状态页线口径：${/线口径声明：.*/u.exec(String((await commands.continuity.handler({ agent: agentOf('session-s2b'), rawInput: 'status' })).text))?.[0] ?? '未渲染'}`)
+
+console.log('\n== final-integrity 守卫（畸形最终答复触发一次有界 steering）')
+const lead2 = Object.values(state2.actors).find((actor) => actor.actorId === 'lead-s2b')
+if (lead2?.sessionId === undefined) throw new Error('冒烟：lead-s2b 没有绑定会话')
+const lead2Session = String(lead2.sessionId)
+await run('task final guard 冒烟 [| 只触发轮末守卫 | 畸形 final 被 steering]', agentOf(lead2Session))
+const timelineForGuard = await run('timeline', agentOf(lead2Session))
+const guardTaskIds = [...String(timelineForGuard.text).matchAll(/task\/proposed taskId=(tsk_[0-9a-f-]+)/gu)].map((match) => match[1])
+const guardTaskId = guardTaskIds.at(-1)
+if (guardTaskId === undefined) throw new Error('冒烟：没有解析到 final guard 任务')
+await run(`approve ${guardTaskId}`, agentOf(lead2Session))
+await run(`claim ${guardTaskId}`, agentOf(lead2Session))
+await emit('session/event', sessions.get(lead2Session), {
+  type: 'assistant/message',
+  seq: 40,
+  time: Date.now(),
+  data: { turn: 7, message: { content: [{ type: 'text', text: '{"name":"dsh_browser_open","arguments":{"url":"https://example.com"}}' }] } },
+})
+const guardSession = sessions.get(lead2Session)
+const guardBefore = guardSession.messages.length
+await emit('agent/turn-stopping', { agent: agentOf(lead2Session), turn: 7, signal: new AbortController().signal })
+await emit('agent/turn-stopping', { agent: agentOf(lead2Session), turn: 7, signal: new AbortController().signal })
+const guardTexts = guardSession.messages.slice(guardBefore).map((message) => (message.content ?? []).map((part) => part.text ?? '').join('\n'))
+console.log(`  steering 注入次数：${guardTexts.length}；命中=${guardTexts.some((text) => text.includes('continuity-final-integrity'))}`)
+if (guardTexts.length !== 1) throw new Error(`final-integrity 冒烟失败：期望每轮只注入 1 次，实际 ${guardTexts.length}`)
 
 console.log('\n== pre-step 守卫（轮换进行中收到人类输入）')
 const decisions = []

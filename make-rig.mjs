@@ -49,7 +49,7 @@ const stubs = {
   zod: {
     types: 'export declare const z: any\n',
     runtime:
-      "export const z = { object: () => ({ passthrough: () => ({ __stub: 'envelope' }) }), " +
+      "export const z = { enum: () => ({}), object: () => ({ passthrough: () => ({ __stub: 'envelope' }) }), " +
       "number: () => ({ int: () => ({ positive: () => ({}), nonnegative: () => ({}) }) }), string: () => ({ min: () => ({}) }) }\n",
   },
 }
