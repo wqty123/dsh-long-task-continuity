@@ -266,7 +266,7 @@ export function closureGaps(state: MissionControl, taskId: string): ClosureGap {
       .map((op) => op.operationId),
     missingCheckpoint: attempt !== undefined && attempt.checkpointId === undefined,
     unverifiedSubmits: Object.values(state.tasks)
-      .filter((item) => item.status === 'submitted')
+      .filter((item) => item.taskId === taskId && item.status === 'submitted')
       .map((item) => item.taskId),
     openObligations: openObligations(state, taskId).map((item) => `${item.obligationId} owner=${item.ownerActorId} stage=${item.stage}`),
     openChallenges: Object.values(state.challenges)

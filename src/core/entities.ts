@@ -285,12 +285,15 @@ export interface Checkpoint {
   readonly writtenAt: number
 }
 
+export type DeliverableKind = 'source-ledger' | 'verification-log' | 'dataset' | 'brief'
+
 export interface ArtifactVersion {
   readonly artifactId: ArtifactId
   readonly missionId: MissionId
   readonly taskId?: TaskId
   readonly version: number
   readonly uri: string
+  readonly deliverableKind?: DeliverableKind
   readonly contentHash: string
   readonly hashAlgorithm: string
   readonly createdBy: ActorId

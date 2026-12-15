@@ -1,8 +1,8 @@
 # 工具与命令
 
-插件有两个面：模型侧的 22 个 `continuity_*` 工具，和人侧的 `/continuity` 命令组。
+插件有两个面：模型侧的 23 个 `continuity_*` 工具，和人侧的 `/continuity` 命令组。
 
-## 模型侧：22 个工具
+## 模型侧：23 个工具
 
 | 工具 | 作用 |
 | --- | --- |
@@ -28,6 +28,7 @@
 | `continuity_records` | 记录写入口：覆盖记录 / 依据包 |
 | `continuity_claim_task` | 领取任务执行权（开工）。身份取当前会话绑定，不接受自报 `actorId` |
 | `continuity_history` | 按需回读归档历史：按 Mission / 对象 / seq 或时间区间取回热与冷事件、闭合记录正文，带游标向更旧翻页。覆盖不足时如实回报缺失范围，不把"读不到"答成"没有历史" |
+| `continuity_deliverable` | 登记正式交付物版本并绑定证据线索：把 raw JSON/HTML 收进 source-ledger / verification-log / dataset / brief；URI、内容哈希与至少一条证据必填，只登记台账，不伪造验收或发布 |
 
 `continuity_claim` 与 `continuity_claim_task` 是两件事：前者记主张命题，后者开干。
 

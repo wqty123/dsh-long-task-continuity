@@ -1,5 +1,11 @@
 # dsh-long-task-continuity bundle patch
 #
-# User-editable settings live in the profile patch layer
-# (D:/dsh-home/profiles/web/cordis.patch.yml); this layer ships no overrides.
-[]
+# Installing this bundle means the operator chose to mount the continuity control
+# surface. Keep the risky automation off by default: no automatic rotation and no
+# admission enforcement until the operator verifies the deployment probes.
+- insert:
+    - id: dsh-long-task-continuity
+      name: dsh-long-task-continuity
+      config:
+        enabled: true
+        registerTools: true

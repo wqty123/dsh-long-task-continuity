@@ -42,8 +42,8 @@ import type { ArchiveBatch, ArchiveExpectation } from './core/archive.ts'
 import { ARCHIVE_TABLE, archiveExpectation, pendingEventArchive, readArchiveSnapshot, sweepArchive } from './core/archive.ts'
 import { bootRecover } from './core/recovery.ts'
 import type { ChallengeTargetKind, ClaimInput, Command, CommandContext, ContextInput, DependencyInput, DispatchInput, EvidenceInput, GrantInput, IncidentInput, MissionDraft, ObligationInput, ReviewInput, SearchInput, TaskProposal, ValidatorInput } from './core/commands.ts'
-import { canRotate } from './core/budget.ts'
-import { missionCompletion } from './core/completion.ts'
+import { availability, canRotate } from './core/budget.ts'
+import { closureGaps, missionCompletion } from './core/completion.ts'
 import { revisionDrifts } from './core/discipline.ts'
 import { isTerminalAttempt } from './core/lease.ts'
 import type { Occupancy, RotationLine, WindowInput } from './rotation/lines.ts'
@@ -74,6 +74,7 @@ import {
   toolGuard,
   memberCreationGuard,
   type AdmissionSnapshot,
+  type PreStepDecisionLike,
   type PreStepHost,
   type SeedMessageFactory,
 } from './adapter/dsh.ts'
@@ -87,9 +88,11 @@ import {
   type PressureVerdict,
 } from './adapter/dsh-context.ts'
 import { archiveReader, archiveSink, plainConfig, safeNumber, safeRatio } from './adapter/services.ts'
-import { PLUGIN_TOOL_NAMES, ReplayGuard, commandToolFactories, continuityCheckpointTool, continuityHistoryTool, continuityStatusTool, type ToolDeps } from './adapter/tools.ts'
+import { PLUGIN_TOOL_NAMES, ReplayGuard, commandToolFactories, continuityCheckpointTool, continuityDeliverableTool, continuityHistoryTool, continuityStatusTool, type ToolDeps } from './adapter/tools.ts'
 import { abandonRotation, runRotation, type RotationRunDeps } from './adapter/rotation-runner.ts'
 import { normalizeNativeTasks, nativeTeamIdentity, teamMemberOf, type NativeTeamRosterLike } from './adapter/agent-teams.ts'
+import { FinalTextLedger, decideFinalIntegrity } from './adapter/final-integrity.ts'
+import { budgetPressure, pressureBucket, renderBudgetNotice, renderExecutionBrief, taskDeadlinePressure } from './adapter/execution-brief.ts'
 import { compactionPort, type CompactionEngineLike } from './adapter/compaction.ts'
 import { frameFromReadings, postCompactionObservation, retentionListFromState, runQualityChain } from './adapter/quality-runner.ts'
 import { missionLedger, renderMissionMarkdown, renderRecoveryMarkdown, renderTimelineMarkdown } from './views/export.ts'
@@ -101,7 +104,7 @@ import { createTeamBoardSyncer, type BoardSyncResult, type TeamBoardLike } from 
 export const name = 'dsh-long-task-continuity'
 
 /** 与 `package.json` 同步维护。状态行要能回答"现在跑的是哪一版、从哪一份文件装载"（审阅 R8）。 */
-export const PLUGIN_VERSION = '0.3.1'
+export const PLUGIN_VERSION = '0.3.2'
 
 /** 只有这两个是硬依赖：没有存储就无所谓台账，没有命令注册表就没有 `/continuity`。 */
 export const inject = ['storageDomain', 'commands']
@@ -277,6 +280,28 @@ export const Config = Schema.object({
         '/ 写任务板时充当 caller 的会话；留空用 Lead Actor 绑定的会话。Lead 会话已关就把这里指向一个在跑的会话，否则取不到活体 Agent，投影不动。',
     )
     .volatile(),
+  finalClosureGuard: Schema.boolean().default(true)
+    .description(
+      'Intercept a would-be final turn for continuity actors when the answer is empty/serialized tool-call JSON or claims completion while ledger closure gaps remain. ' +
+        'One bounded steering step asks the actor to close or honestly report partial. / 轮末收口守卫：continuity Actor 的最终答复为空、像序列化工具调用，' +
+        '或自称完成但台账仍有缺口时，追加一次有界 steering 要求闭环或诚实 partial。默认开。',
+    )
+    .volatile(),
+  finalClosureMaxSteers: Schema.number().min(0).max(3).step(1).default(1)
+    .description('Maximum final-integrity steering injections per turn. 0 disables steering. / 每轮最多追加几次收口 steering；0 表示不注入。')
+    .volatile(),
+  executionBrief: Schema.boolean().default(true)
+    .description(
+      'Inject a one-time execution brief when a continuity attempt is claimed: deliverable-first skeleton, cohort sample planning, budget thresholds, and evidence-to-deliverable discipline. / ' +
+        '认领 Attempt 时注入一次开工简报：交付物骨架、样本量规划、预算阈值与证据转交付纪律。默认开。',
+    )
+    .volatile(),
+  budgetPressureNotices: Schema.boolean().default(true)
+    .description(
+      'At step boundaries, fold bounded budget-pressure notices into the current step when the scarcest remaining budget or dispatch-deadline dimension drops to 25% and 10%. / ' +
+        '步边界上预算或派单截止的最低剩余维度降到 25% / 10% 时，把一次有界收口提醒并入当前步消息。默认开。',
+    )
+    .volatile(),
   replayWindowMs: Schema.number().min(0).default(120_000)
     .description(
       'Suspected-replay window for continuity write commands: a command whose content already landed within this ' +
@@ -328,6 +353,10 @@ interface Settings {
   teamBoardMirror: boolean
   teamBoardMirrorMs: number
   teamBoardMirrorSession: string
+  finalClosureGuard: boolean
+  finalClosureMaxSteers: number
+  executionBrief: boolean
+  budgetPressureNotices: boolean
   replayWindowMs: number
   hostLockPath: string
 }
@@ -369,6 +398,10 @@ function normalize(raw: unknown): Settings {
     teamBoardMirror: bool('teamBoardMirror', false),
     teamBoardMirrorMs: pick('teamBoardMirrorMs', 30_000),
     teamBoardMirrorSession: typeof value.teamBoardMirrorSession === 'string' ? value.teamBoardMirrorSession.trim() : '',
+    finalClosureGuard: bool('finalClosureGuard', true),
+    finalClosureMaxSteers: pick('finalClosureMaxSteers', 1),
+    executionBrief: bool('executionBrief', true),
+    budgetPressureNotices: bool('budgetPressureNotices', true),
     replayWindowMs: pick('replayWindowMs', 120_000),
     hostLockPath: typeof value.hostLockPath === 'string' ? value.hostLockPath.trim() : '',
   }
@@ -598,6 +631,9 @@ export function apply(ctx: Context, rawConfig: unknown): void {
     })
     const latch = new StopLatch()
     const ledger = new ToolEventLedger()
+    const finalTexts = new FinalTextLedger()
+    const finalRecovery = new Map<string, number>()
+    const budgetPressureSent = new Map<string, 25 | 10>()
     const watermark = new SessionWatermark()
     const guards = new Map<string, GuardState>()
     const running = new Set<string>()
@@ -627,7 +663,7 @@ export function apply(ctx: Context, rawConfig: unknown): void {
     const makeMessage: SeedMessageFactory = (text, source) =>
       createUserMessage({
         content: [{ type: 'text', text: `${SEED_MARKER}${source.rpcId}${SEED_MARKER}\n${text}` }],
-        source: { kind: 'plugin', plugin: name } as never,
+        source: { kind: name } as never,
       })
 
     // —— 能力探针：只读，挂载即跑一次，结论进日志；自动侧受它门禁。
@@ -841,7 +877,7 @@ export function apply(ctx: Context, rawConfig: unknown): void {
       if (found.error !== undefined) throw new Error(`resolveAgent ${sessionId}：${found.error.code ?? 'unknown'} ${found.error.message ?? ''}`)
       const agent = found.agent
       if (agent === undefined) throw new Error(`resolveAgent ${sessionId} 未返回 agent`)
-      await agent.followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'plugin', plugin: name } as never }))
+      await agent.followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: name } as never }))
     }
 
     /**
@@ -1620,7 +1656,24 @@ export function apply(ctx: Context, rawConfig: unknown): void {
         case 'claim': {
           const taskId = arg.trim()
           if (taskId.length === 0) return bad(`用法：/continuity ${verb} <taskId>`)
-          return ok(await submitText(id, { kind: verb === 'approve' ? 'task.approve' : 'task.claim', requestId: mintId('req'), taskId }, invocationCtx))
+          const submitted = await submitText(id, { kind: verb === 'approve' ? 'task.approve' : 'task.claim', requestId: mintId('req'), taskId }, invocationCtx)
+          if (verb === 'claim' && settingsOf().executionBrief && submitted.startsWith('已提交')) {
+            const after = await kernel.read(id)
+            const attempt = after === null
+              ? undefined
+              : Object.values(after.attempts)
+                .filter((item) => item.actorId === invocationCtx.actorId && item.taskId === taskId && !isTerminalAttempt(item.status))
+                .sort((left, right) => right.createdAt - left.createdAt)[0]
+            const task = after?.tasks[taskId]
+            const inject = (invocation.agent as { inject?: (message: unknown) => void } | undefined)?.inject
+            if (after !== null && attempt !== undefined && task !== undefined && inject !== undefined) {
+              inject.call(invocation.agent, createUserMessage({
+                content: [{ type: 'text', text: renderExecutionBrief({ state: after, task, attempt, budget: availability(after) }) }],
+                source: { kind: name } as never,
+              }))
+            }
+          }
+          return ok(submitted)
         }
         case 'checkpoint': {
           const [step = '（未提供）', nextAction = '（未提供）'] = arg.split('|').map((part) => part.trim())
@@ -2295,6 +2348,7 @@ export function apply(ctx: Context, rawConfig: unknown): void {
       const sessionId = sessionIdOf(session)
       if (sessionId === undefined) return undefined
       if (event.type === 'tool/call' || event.type === 'tool/result' || event.type === 'tool/ptc-dispatch-start' || event.type === 'tool/ptc-dispatch') ledger.observe(sessionId, event)
+      if (event.type === 'assistant/message') finalTexts.observe(sessionId, event)
       if (event.type === 'compaction/end') compactFlags.add(sessionId)
       // 原生成员出生即入台账：不阻塞事件流，失败只记日志（成员没进台账不该拖垮宿主）。
       if (event.type === 'team/member') {
@@ -2302,6 +2356,14 @@ export function apply(ctx: Context, rawConfig: unknown): void {
         return undefined
       }
       if (event.type !== 'turn/end') return undefined
+      const endedTurn = (event.data as { readonly turn?: unknown }).turn
+      if (typeof endedTurn === 'number') {
+        for (const key of [...finalRecovery.keys()]) {
+          if (!key.startsWith(`${sessionId}:`)) continue
+          const turn = Number(key.slice(sessionId.length + 1))
+          if (Number.isSafeInteger(turn) && turn <= endedTurn) finalRecovery.delete(key)
+        }
+      }
       // 同一日志位置只评估一次：`session/event` 每次持久追加都会触发。
       if (!watermark.observe(sessionId, event.seq)) return undefined
       const advanced = nextTurn(guards.get(sessionId) ?? initialGuardState())
@@ -2348,6 +2410,8 @@ export function apply(ctx: Context, rawConfig: unknown): void {
       compactFlags.delete(sessionId)
       watermark.reset(sessionId)
       ledger.forget(sessionId)
+      finalTexts.forget(sessionId)
+      for (const key of [...finalRecovery.keys()]) if (key.startsWith(`${sessionId}:`)) finalRecovery.delete(key)
     }
     const offAgentDisposed = on('agent/disposed', (payload: { agent?: unknown }) => {
       forget(sessionIdOf(payload.agent))
@@ -2357,7 +2421,81 @@ export function apply(ctx: Context, rawConfig: unknown): void {
       forget(sessionIdOf(session))
       return undefined
     })
+    const offBudgetPreStep = on('agent/pre-step', async (payload: { agent?: unknown }, next: () => Promise<PreStepDecisionLike>) => {
+      const decision = await next()
+      const s = settingsOf()
+      if (!s.budgetPressureNotices || decision.kind !== 'enter') return decision
+      const sessionId = sessionIdOf(payload.agent)
+      const state = sessionId === undefined ? null : cachedState()
+      const actor = state === null || sessionId === undefined
+        ? undefined
+        : Object.values(state.actors).find((item) => item.sessionId === sessionId && !item.retired)
+      const attempt = state === null || actor === undefined
+        ? undefined
+        : Object.values(state.attempts)
+          .filter((item) => item.actorId === actor.actorId && !isTerminalAttempt(item.status))
+          .sort((left, right) => right.updatedAt - left.updatedAt)[0]
+      const task = state === null || attempt === undefined ? undefined : state.tasks[attempt.taskId]
+      if (state !== null && attempt !== undefined && task !== undefined) {
+        const budget = availability(state)
+        const deadline = taskDeadlinePressure(state, task.taskId, attempt.attemptId, Date.now())
+        const pressure = budgetPressure(state, budget, deadline)
+        const bucket = pressureBucket(pressure)
+        if (bucket !== 100) {
+          const already = budgetPressureSent.get(attempt.attemptId)
+          if (already === undefined || bucket < already) {
+            budgetPressureSent.set(attempt.attemptId, bucket)
+            const notice = createUserMessage({
+              content: [{ type: 'text', text: renderBudgetNotice({ task, attempt, budget, pressure, bucket }) }],
+              source: { kind: name } as never,
+            })
+            logger.info(`${name}: budget-pressure 已并入当前步消息（actor=${actor?.actorId ?? '?'} task=${task.taskId} attempt=${attempt.attemptId} bucket=${bucket}）。`)
+            return { ...decision, messages: [...decision.messages, notice] }
+          }
+        }
+      }
+      return decision
+    })
     const offPreStep = on('agent/pre-step', preStepGuard(preStepHostFor, (agent) => sessionIdOf(agent)))
+    const offTurnStopping = on('agent/turn-stopping', ({ agent, turn }: { agent?: unknown; turn?: unknown }) => {
+      const s = settingsOf()
+      if (!s.finalClosureGuard || s.finalClosureMaxSteers === 0) return undefined
+      const sessionId = sessionIdOf(agent)
+      if (sessionId === undefined || typeof turn !== 'number') return undefined
+      const state = cachedState()
+      if (state === null) return undefined
+      const actor = Object.values(state.actors).find((item) => item.sessionId === sessionId && !item.retired)
+      if (actor === undefined) return undefined
+      const attempt = Object.values(state.attempts)
+        .filter((item) => item.actorId === actor.actorId && !isTerminalAttempt(item.status))
+        .sort((left, right) => right.updatedAt - left.updatedAt)[0]
+      if (attempt === undefined) return undefined
+      const task = state.tasks[attempt.taskId]
+      if (task === undefined) return undefined
+      const key = `${sessionId}:${turn}`
+      const recoveryCount = finalRecovery.get(key) ?? 0
+      const decision = decideFinalIntegrity({
+        finalText: finalTexts.finalFor(sessionId, turn)?.text ?? '',
+        gaps: closureGaps(state, task.taskId),
+        completionAttention: task.status === 'submitted' || task.status === 'completed',
+        recoveryCount,
+        maxRecoverySteps: s.finalClosureMaxSteers,
+        budget: availability(state),
+      })
+      if (decision.kind === 'none') return undefined
+      const steer = (agent as { steer?: (message: unknown) => void } | undefined)?.steer
+      if (steer === undefined) {
+        logger.warn(`${name}: final-integrity 需要 steering，但宿主 Agent 没有 steer 面（actor=${actor.actorId} turn=${turn}）。`)
+        return undefined
+      }
+      finalRecovery.set(key, recoveryCount + 1)
+      steer.call(agent, createUserMessage({
+        content: [{ type: 'text', text: decision.prompt }],
+        source: { kind: name } as never,
+      }))
+      logger.info(`${name}: final-integrity 已追加一次收口 steering（actor=${actor.actorId} task=${task.taskId} turn=${turn} reason=${decision.reason}）。`)
+      return undefined
+    })
 
     const extraDisposers: (() => void)[] = []
     if (settings.registerTools) {
@@ -2389,7 +2527,7 @@ export function apply(ctx: Context, rawConfig: unknown): void {
         }
         // 顺序即 DS 前缀缓存纪律：`continuity_history` 追加在末尾，前 21 个声明逐字节不变
         // （强制对齐的断言在 test/token-budget.test.ts）。
-        const factories = [continuityStatusTool, continuityCheckpointTool, ...commandToolFactories, continuityHistoryTool]
+        const factories = [continuityStatusTool, continuityCheckpointTool, ...commandToolFactories, continuityHistoryTool, continuityDeliverableTool]
         for (const factory of factories) {
           extraDisposers.push(registry.register(factory(deps)))
         }
@@ -2498,6 +2636,8 @@ export function apply(ctx: Context, rawConfig: unknown): void {
       for (const dispose of extraDisposers) dispose()
       for (const dispose of routeDisposers) void dispose()
       offPreStep()
+      offBudgetPreStep()
+      offTurnStopping()
       offSessionDisposed()
       offAgentDisposed()
       offAgentStatus()
@@ -2507,6 +2647,9 @@ export function apply(ctx: Context, rawConfig: unknown): void {
       guards.clear()
       committed.clear()
       ledger.clear()
+      finalTexts.clear()
+      finalRecovery.clear()
+      budgetPressureSent.clear()
       watermark.clear()
       activeRotations.clear()
       // 先放锁再关域：放锁失败（比如文件已被手动清掉）不能挡住存储域关闭。

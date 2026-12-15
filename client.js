@@ -66,6 +66,8 @@ window.__ModuleLoader__.load({ id: "dsh-long-task-continuity", factory: (require
 		"tool.outcome": "结果",
 		"tool.integration": "集成",
 		"tool.records": "台账记录",
+		"tool.history": "归档历史",
+		"tool.deliverable": "交付物",
 		"group.mission": "任务控制",
 		"group.proof": "证据与核验",
 		"group.exploration": "探索分层",
@@ -285,6 +287,8 @@ window.__ModuleLoader__.load({ id: "dsh-long-task-continuity", factory: (require
 		"tool.outcome": "Outcome",
 		"tool.integration": "Integration",
 		"tool.records": "Ledger records",
+		"tool.history": "Archive history",
+		"tool.deliverable": "Deliverable",
 		"group.mission": "Mission control",
 		"group.proof": "Proof and verification",
 		"group.exploration": "Exploration tiers",
@@ -577,12 +581,13 @@ window.__ModuleLoader__.load({ id: "dsh-long-task-continuity", factory: (require
 		continuity_claim_task: { group: "mission", icon: IconRefreshOutlineRegular },
 		// 追加在末尾：声明列表的前缀缓存纪律同样适用于这里的渲染顺序（复审 N4 的 continuity_history）。
 		continuity_history: { group: "proof", icon: IconClockOutlineRegular },
+		continuity_deliverable: { group: "proof", icon: IconDatabaseOutlineRegular },
 	};
 
 	const TOOL_NAMES = Object.keys(TOOL_META);
 
 	/** Argument keys the compact row prefers, in display order: human text first, ids last. */
-	const ARG_KEYS = ["goal", "title", "target", "step", "proposition", "statement", "summary", "query", "objective", "description", "detail", "reason", "outcome", "kind", "action", "missionId", "actorId", "taskId", "recordId", "claim", "status"];
+	const ARG_KEYS = ["goal", "title", "target", "step", "proposition", "statement", "summary", "query", "objective", "uri", "description", "detail", "reason", "outcome", "kind", "action", "missionId", "actorId", "taskId", "recordId", "claim", "status"];
 
 	function firstLine(text) {
 		const i = String(text).indexOf("\n");

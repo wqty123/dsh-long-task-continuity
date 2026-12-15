@@ -283,7 +283,7 @@ export function renderMissionMarkdown(state: MissionControl): string {
     [
       `- 模型调用 ${state.budget.modelCalls} / ${state.budgetLimits.maxModelCalls}`,
       `- token ${state.budget.inputTokens + state.budget.outputTokens + state.budget.cacheReadTokens} / ${state.budgetLimits.maxTotalTokens}`,
-      `- 墙钟 ${(state.budget.wallClockMs / 3600_000).toFixed(2)} 小时`,
+      `- 墙钟 ${(state.budget.wallClockMs / 3600_000).toFixed(2)} / ${(state.budgetLimits.maxWallClockMs / 3600_000).toFixed(2)} 小时`,
       `- 任务重试 ${state.budget.taskRetries} / ${state.budgetLimits.maxTaskRetries}`,
       `- 轮换 ${state.budget.rotations}（每 Actor 每小时上限 ${state.budgetLimits.maxRotationPerHour}）`,
       `- 信箱消息 ${state.budget.mailboxMessages} / ${state.budgetLimits.maxMailboxMessages}`,
@@ -722,10 +722,11 @@ function artifactsBody(state: MissionControl): string {
     .sort((a, b) => a.artifactId.localeCompare(b.artifactId) || a.version - b.version)
   const ineffectiveCount = items.filter((item) => item.validity !== 'current').length
   const body = table(
-    ['产物', '版本', 'URI', '状态', '有效性', '已发布', '待撤回', '归属', '登记者', '内容哈希'],
+    ['产物', '版本', '类型', 'URI', '状态', '有效性', '已发布', '待撤回', '归属', '登记者', '内容哈希'],
     items.map((a) => [
       a.artifactId,
       String(a.version),
+      a.deliverableKind ?? '',
       a.uri,
       a.status,
       validityMark(a.validity),

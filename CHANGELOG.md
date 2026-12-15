@@ -1,5 +1,44 @@
 # 变更记录
 
+## 0.3.2 — 2026-12-15
+
+### 轮末 Final Integrity Guard
+
+宿主/执行器侧补一条实际可装载的收口机制：continuity Actor 的轮次即将结束时，如果最终答复为空、像被序列化出来的工具调用，或最终文本自称完成但台账仍有 checkpoint / 证据 / 承诺 / 交付缺口，插件通过 `agent/turn-stopping` 追加一次有界 steering。steering 明确给出剩余 token / 模型调用预算，要求只做必要收口；无法闭环时必须输出诚实的 partial，不得把 JSON/XML 工具调用当作 final，也不得在缺口未说明时声称完成。
+
+- 默认开启：`finalClosureGuard=true`；每轮最多 1 次，可用 `finalClosureMaxSteers` 调整或关闭。
+- 普通进展轮不拦截：只有畸形/空 final 总是拦截；收口缺口只在任务已进入 submitted/completed 或最终文本自称完成时介入。
+- 修正 `closureGaps` 的作用域：`unverifiedSubmits` 现在只算本任务，不再被无关任务的待验收状态误伤。
+- 修正宿主结构视图：`Agent.steer` 接收 UserMessage，而不是字符串。
+- 修复开发夹具：`make-rig` 的 zod stub 支持 `enum`，`harness` 的每张存储表有独立键空间；harness 现在能跑到 dispose，并新增畸形 final 只注入一次 steering 的端到端冒烟。
+
+### 真机安装激活与 v4 消息来源
+
+- 发布 bundle patch 现在直接挂载安全控制面（`enabled=true`、`registerTools=true`）；自动轮换与准入守卫仍默认关闭。此前空 patch 会让安装后 `/continuity` 被当成普通聊天文本。
+- 所有注入/steering/启动消息的 source 改用插件自己的 producer kind `dsh-long-task-continuity`，不再使用 v4 拒收的 retired wrapper `kind: "plugin"`。
+
+### 开工简报、预算压力与 wall-clock 入账
+
+在同一 0.3.2 里补齐长任务失控的前半段：任务一开工就把交付物优先、样本量上限、预算阈值和证据转交付路线送到执行者面前，而不是等超时后再补救。
+
+- `executionBrief=true`（默认）：`task.claim` 成功且宿主 Agent 支持 `inject()` 时，注入一次 `continuity-execution-brief`。简报要求立即建立 source ledger / verification log / dataset / brief 骨架，先声明 cohort 目标样本量，raw JSON/HTML 只能当证据输入，并持续登记 artifact/evidence/checkpoint。
+- `budgetPressureNotices=true`（默认）：步边界读取台账预算，token / 模型调用 / wall-clock / 派单 deadline 任一最低剩余维度降到 25% 与 10% 时，把一次有界提醒并入当前步消息；25% 停止扩张与新 batch，10% 只允许 finalize partial。
+- 预算台账补 wall-clock：`operation.receipt` 未自报 `wallClockMs` 时按 operation 起止推导；治理 wall-clock 与本体 wall-clock 都占用 `maxWallClockMs`，可用量耗尽会在 `blockedBy` 中点名 `wallClock`。
+- Mission 导出预算行现在显示 wall-clock 使用量与上限。
+- DSH peer 范围扩到 `<0.3.1`：当前 0.3.0-rc 宿主不因 prerelease semver 边界被包管理器误拒；缺失 `steer/inject` 的旧宿主仍按可选能力降级。
+- 修复 tarball 安装阻断：`cordis.patch.yml` 现在随包发布，避免宿主读取 `dsh.bundle.patch` overlay 时 ENOENT 并回滚安装。
+- 开发夹具的监听器注销改为读当前列表，避免两个同事件监听器按逆序 dispose 时旧数组复活。
+- 新增模型侧 `continuity_deliverable`：一次登记正式交付物版本并绑定证据线索，类型覆盖 source-ledger / verification-log / dataset / brief；请求号按内容稳定，PTC 超时后的原样重试走内核去重，不产生第二版本或重复证据。`ArtifactVersion.deliverableKind` 与产物视图同步记录类型，客户端工具卡补齐 history/deliverable 行。
+
+### 判据
+
+全量 **642 用例 / 640 通过 / 0 失败 / 2 todo**；`tsc` 类型检查与构建均 0 错；`node --check client.js` 通过；`node harness.mjs` 通过，开工简报注入为 **true**，final-integrity 冒烟注入次数 **1**，dispose 后剩余监听为 **无**。
+
+### 边界
+
+这条 guard 能拦截“轮内本可结束”的空/畸形 final 与完成声称；开工简报和预算压力提醒能约束 continuity Actor 的探索扩张；runner 只要把硬截止写进派单 `deadlineAt`，剩余时间就会进入简报与 25%/10% 降档。它们仍不能拦截 benchmark runner 从外面直接杀掉进程的超时，也无法在 runner 不写 deadline/遥测时凭空读取 1500s/步数上限；步数预算与 bu2 复测仍需要 benchmark executor 暴露对应任务契约。
+
+
 ## 0.3.1 — 2026-10-18
 
 按 0.3.0 复审修 P1-1、P1-2、P2-3。**P1-1 是 0.3.0 引入的回归，先修它。**

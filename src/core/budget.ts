@@ -35,11 +35,12 @@ export function reservedCalls(budget: BudgetLedger): number {
   return budget.reservations.reduce((sum, item) => sum + item.calls, 0)
 }
 
-export type BudgetDim = 'tokens' | 'calls' | 'retries' | 'mailbox'
+export type BudgetDim = 'tokens' | 'calls' | 'wallClock' | 'retries' | 'mailbox'
 
 export interface BudgetAvailability {
   readonly tokensAvailable: number
   readonly callsAvailable: number
+  readonly wallClockAvailable: number
   readonly retryAvailable: number
   readonly mailboxAvailable: number
   readonly blockedBy: readonly BudgetDim[]
@@ -51,13 +52,15 @@ export function availability(state: MissionControl): BudgetAvailability {
   const blockedBy: BudgetDim[] = []
   const tokensAvailable = Math.max(0, limits.maxTotalTokens - poolTokens(budget) - reservedTokens(budget))
   const callsAvailable = Math.max(0, limits.maxModelCalls - poolCalls(budget) - reservedCalls(budget))
+  const wallClockAvailable = Math.max(0, limits.maxWallClockMs - budget.wallClockMs - budget.governanceWallClockMs)
   const retryAvailable = Math.max(0, limits.maxTaskRetries - budget.taskRetries)
   const mailboxAvailable = Math.max(0, limits.maxMailboxMessages - budget.mailboxMessages)
   if (limits.maxTotalTokens - poolTokens(budget) - reservedTokens(budget) <= 0) blockedBy.push('tokens')
   if (limits.maxModelCalls - poolCalls(budget) - reservedCalls(budget) <= 0) blockedBy.push('calls')
+  if (wallClockAvailable <= 0) blockedBy.push('wallClock')
   if (retryAvailable <= 0) blockedBy.push('retries')
   if (mailboxAvailable <= 0) blockedBy.push('mailbox')
-  return { tokensAvailable, callsAvailable, retryAvailable, mailboxAvailable, blockedBy }
+  return { tokensAvailable, callsAvailable, wallClockAvailable, retryAvailable, mailboxAvailable, blockedBy }
 }
 
 /** 治理开销占总 token 的比例，供视图与防空转判定（§22.15：审计比本体工作还多就是信号）。 */
@@ -99,7 +102,7 @@ export function reserve(
 export function settle(
   budget: BudgetLedger,
   operationId: string,
-  actual: { readonly inputTokens: number; readonly outputTokens: number; readonly cacheReadTokens: number; readonly calls: number },
+  actual: { readonly inputTokens: number; readonly outputTokens: number; readonly cacheReadTokens: number; readonly calls: number; readonly wallClockMs?: number },
 ): BudgetLedger {
   return {
     ...budget,
@@ -107,6 +110,7 @@ export function settle(
     inputTokens: budget.inputTokens + actual.inputTokens,
     outputTokens: budget.outputTokens + actual.outputTokens,
     cacheReadTokens: budget.cacheReadTokens + actual.cacheReadTokens,
+    wallClockMs: budget.wallClockMs + (actual.wallClockMs ?? 0),
     reservations: budget.reservations.filter((item) => item.operationId !== operationId),
   }
 }
