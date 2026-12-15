@@ -17,7 +17,7 @@
 在同一 0.3.2 里补齐长任务失控的前半段：任务一开工就把交付物优先、样本量上限、预算阈值和证据转交付路线送到执行者面前，而不是等超时后再补救。
 
 - `executionBrief=true`（默认）：`task.claim` 成功且宿主 Agent 支持 `inject()` 时，注入一次 `continuity-execution-brief`。简报要求立即建立 source ledger / verification log / dataset / brief 骨架，先声明 cohort 目标样本量，raw JSON/HTML 只能当证据输入，并持续登记 artifact/evidence/checkpoint。
-- `budgetPressureNotices=true`（默认）：步边界读取台账预算，token / 模型调用 / wall-clock 任一最低剩余维度降到 25% 与 10% 时各注入一次有界提醒；25% 停止扩张与新 batch，10% 只允许 finalize partial。
+- `budgetPressureNotices=true`（默认）：步边界读取台账预算，token / 模型调用 / wall-clock 任一最低剩余维度降到 25% 与 10% 时，把一次有界提醒并入当前步消息；25% 停止扩张与新 batch，10% 只允许 finalize partial。
 - 预算台账补 wall-clock：`operation.receipt` 未自报 `wallClockMs` 时按 operation 起止推导；治理 wall-clock 与本体 wall-clock 都占用 `maxWallClockMs`，可用量耗尽会在 `blockedBy` 中点名 `wallClock`。
 - Mission 导出预算行现在显示 wall-clock 使用量与上限。
 - DSH peer 范围扩到 `<0.3.1`：当前 0.3.0-rc 宿主不因 prerelease semver 边界被包管理器误拒；缺失 `steer/inject` 的旧宿主仍按可选能力降级。

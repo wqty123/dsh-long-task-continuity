@@ -298,8 +298,8 @@ export const Config = Schema.object({
     .volatile(),
   budgetPressureNotices: Schema.boolean().default(true)
     .description(
-      'At step boundaries, inject bounded budget-pressure notices when the scarcest remaining budget dimension drops to 25% and 10%. / ' +
-        '步边界上预算最低剩余维度降到 25% / 10% 时注入一次有界收口提醒。默认开。',
+      'At step boundaries, fold bounded budget-pressure notices into the current step when the scarcest remaining budget dimension drops to 25% and 10%. / ' +
+        '步边界上预算最低剩余维度降到 25% / 10% 时，把一次有界收口提醒并入当前步消息。默认开。',
     )
     .volatile(),
   replayWindowMs: Schema.number().min(0).default(120_000)
@@ -2436,8 +2436,7 @@ export function apply(ctx: Context, rawConfig: unknown): void {
           .filter((item) => item.actorId === actor.actorId && !isTerminalAttempt(item.status))
           .sort((left, right) => right.updatedAt - left.updatedAt)[0]
       const task = state === null || attempt === undefined ? undefined : state.tasks[attempt.taskId]
-      const inject = (payload.agent as { inject?: (message: unknown) => void } | undefined)?.inject
-      if (state !== null && attempt !== undefined && task !== undefined && inject !== undefined) {
+      if (state !== null && attempt !== undefined && task !== undefined) {
         const budget = availability(state)
         const pressure = budgetPressure(state, budget)
         const bucket = pressureBucket(pressure)
@@ -2445,11 +2444,12 @@ export function apply(ctx: Context, rawConfig: unknown): void {
           const already = budgetPressureSent.get(attempt.attemptId)
           if (already === undefined || bucket < already) {
             budgetPressureSent.set(attempt.attemptId, bucket)
-            inject.call(payload.agent, createUserMessage({
+            const notice = createUserMessage({
               content: [{ type: 'text', text: renderBudgetNotice({ task, attempt, budget, pressure, bucket }) }],
               source: { kind: 'plugin', plugin: name } as never,
-            }))
-            logger.info(`${name}: budget-pressure 已注入一次收口提醒（actor=${actor?.actorId ?? '?'} task=${task.taskId} attempt=${attempt.attemptId} bucket=${bucket}）。`)
+            })
+            logger.info(`${name}: budget-pressure 已并入当前步消息（actor=${actor?.actorId ?? '?'} task=${task.taskId} attempt=${attempt.attemptId} bucket=${bucket}）。`)
+            return { ...decision, messages: [...decision.messages, notice] }
           }
         }
       }

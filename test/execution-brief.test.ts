@@ -97,5 +97,6 @@ test('执行简报与预算压力提醒都接在装配路径上', () => {
   assert.match(source, /inject\.call\(invocation\.agent/)
   assert.match(source, /budgetPressure\(state, budget\)/)
   assert.match(source, /renderBudgetNotice\(/)
+  assert.match(source, /messages: \[\.\.\.decision\.messages, notice\]/)
   assert.match(source, /offBudgetPreStep\(\)/)
 })
