@@ -30,7 +30,7 @@ export function renderExecutionBrief(input: {
     '1. 交付优先：立即建立正式交付物骨架（按任务需要采用 source ledger / verification log / dataset / brief），探索过程中持续增量写入；raw JSON/HTML 只是证据输入，不是交付物。',
     '2. 样本先定量：在扩大抓取/验证前写下目标样本量与覆盖边界；达到目标即停止扩张。要发起新 batch 时，先说明现有样本为什么不足。',
     `3. 预算当前剩余约 ${budgetLine(input.budget)}。剩余任一到账维度低于 25% 后禁止扩大范围或发起新 batch；低于 10% 后只做 finalize partial。`,
-    '4. 每批原始结果尽快转为结构化 ledger/dataset/verification log，并登记 artifact/evidence/checkpoint；不要让 shell/bash 成为无台账的时间黑洞。',
+    '4. 每批原始结果尽快用 continuity_deliverable 转为结构化 source-ledger/dataset/verification-log/brief 并绑定证据，再写 checkpoint；不要让 shell/bash 成为无台账的时间黑洞。',
     criteria.length === 0 ? '5. 验收判据未登记：先补验收口径，或在 checkpoint 里明确说明为什么只能 partial。' : `5. 验收判据：${criteria.join('；')}`,
     '最终答复必须如实区分 verified facts、partial coverage、403/challenge/blocker 与 unresolved gaps；禁止空 final 或把序列化工具调用当 final。',
   ].join('\n')

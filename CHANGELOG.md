@@ -23,10 +23,11 @@
 - DSH peer 范围扩到 `<0.3.1`：当前 0.3.0-rc 宿主不因 prerelease semver 边界被包管理器误拒；缺失 `steer/inject` 的旧宿主仍按可选能力降级。
 - 修复 tarball 安装阻断：`cordis.patch.yml` 现在随包发布，避免宿主读取 `dsh.bundle.patch` overlay 时 ENOENT 并回滚安装。
 - 开发夹具的监听器注销改为读当前列表，避免两个同事件监听器按逆序 dispose 时旧数组复活。
+- 新增模型侧 `continuity_deliverable`：一次登记正式交付物版本并绑定证据线索，类型覆盖 source-ledger / verification-log / dataset / brief；请求号按内容稳定，PTC 超时后的原样重试走内核去重，不产生第二版本或重复证据。`ArtifactVersion.deliverableKind` 与产物视图同步记录类型，客户端工具卡补齐 history/deliverable 行。
 
 ### 判据
 
-全量 **637 用例 / 635 通过 / 0 失败 / 2 todo**；`tsc` 0 错；`node harness.mjs` 通过，开工简报注入为 **true**，final-integrity 冒烟注入次数 **1**，dispose 后剩余监听为 **无**。
+全量 **642 用例 / 640 通过 / 0 失败 / 2 todo**；`tsc` 类型检查与构建均 0 错；`node --check client.js` 通过；`node harness.mjs` 通过，开工简报注入为 **true**，final-integrity 冒烟注入次数 **1**，dispose 后剩余监听为 **无**。
 
 ### 边界
 

@@ -19,6 +19,7 @@ test('开工简报显式携带 deliverable-first、cohort 样本量、预算阈�
   assert.match(brief, /低于 25%/)
   assert.match(brief, /低于 10%/)
   assert.match(brief, /raw JSON\/HTML 只是证据输入/)
+  assert.match(brief, /continuity_deliverable/)
   assert.match(brief, /verified facts、partial coverage、403\/challenge\/blocker/)
 })
 

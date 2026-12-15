@@ -88,7 +88,7 @@ import {
   type PressureVerdict,
 } from './adapter/dsh-context.ts'
 import { archiveReader, archiveSink, plainConfig, safeNumber, safeRatio } from './adapter/services.ts'
-import { PLUGIN_TOOL_NAMES, ReplayGuard, commandToolFactories, continuityCheckpointTool, continuityHistoryTool, continuityStatusTool, type ToolDeps } from './adapter/tools.ts'
+import { PLUGIN_TOOL_NAMES, ReplayGuard, commandToolFactories, continuityCheckpointTool, continuityDeliverableTool, continuityHistoryTool, continuityStatusTool, type ToolDeps } from './adapter/tools.ts'
 import { abandonRotation, runRotation, type RotationRunDeps } from './adapter/rotation-runner.ts'
 import { normalizeNativeTasks, nativeTeamIdentity, teamMemberOf, type NativeTeamRosterLike } from './adapter/agent-teams.ts'
 import { FinalTextLedger, decideFinalIntegrity } from './adapter/final-integrity.ts'
@@ -2526,7 +2526,7 @@ export function apply(ctx: Context, rawConfig: unknown): void {
         }
         // 顺序即 DS 前缀缓存纪律：`continuity_history` 追加在末尾，前 21 个声明逐字节不变
         // （强制对齐的断言在 test/token-budget.test.ts）。
-        const factories = [continuityStatusTool, continuityCheckpointTool, ...commandToolFactories, continuityHistoryTool]
+        const factories = [continuityStatusTool, continuityCheckpointTool, ...commandToolFactories, continuityHistoryTool, continuityDeliverableTool]
         for (const factory of factories) {
           extraDisposers.push(registry.register(factory(deps)))
         }

@@ -668,7 +668,7 @@ export type Command =
   | { readonly kind: 'team.configure'; readonly requestId: string; readonly teamId: string; readonly memberActorIds: readonly ActorId[]; readonly concurrencyLimit: number }
   | { readonly kind: 'team.message'; readonly requestId: string; readonly toActorId: ActorId; readonly taskId?: string; readonly messageKind: MailboxMessage['kind']; readonly body: string; readonly causalMessageId?: string; readonly targetKind?: ChallengeTargetKind; readonly targetId?: string; readonly targetRevision?: number; readonly deadlineAt?: number; readonly deadlineSource?: string }
   | { readonly kind: 'team.ack'; readonly requestId: string; readonly messageId: string; readonly handling?: HandlingState; readonly reason?: string }
-  | { readonly kind: 'artifact.registerVersion'; readonly requestId: string; readonly taskId: string; readonly uri: string; readonly contentHash: string; readonly hashAlgorithm?: string; readonly sourceOperationId?: OperationId; readonly discoveredBy?: ActorId; readonly attribution?: ArtifactVersion['attribution'] }
+  | { readonly kind: 'artifact.registerVersion'; readonly requestId: string; readonly taskId: string; readonly uri: string; readonly deliverableKind?: ArtifactVersion['deliverableKind']; readonly contentHash: string; readonly hashAlgorithm?: string; readonly sourceOperationId?: OperationId; readonly discoveredBy?: ActorId; readonly attribution?: ArtifactVersion['attribution'] }
   | { readonly kind: 'artifact.attachEvidence'; readonly requestId: string; readonly artifactId: ArtifactId; readonly version: number; readonly evidenceRefs: readonly string[]; readonly evidenceKind?: SourceCategory; readonly summary?: string }
   /** 发布不是登记成功：需要覆盖 `publish` 动作的有效授权（§8、§22.8）。 */
   | { readonly kind: 'artifact.requestPublish'; readonly requestId: string; readonly artifactId: ArtifactId; readonly version: number; readonly grantId: GrantId; readonly targetIdentity?: string }
@@ -1611,6 +1611,7 @@ export function transition(state: MissionControl, cmd: Command, ctx: CommandCont
         taskId: task.taskId,
         version,
         uri: cmd.uri,
+        deliverableKind: cmd.deliverableKind,
         contentHash: cmd.contentHash,
         // 身份基于版本 + 明确的哈希算法，比较时才带得上口径（§22.12 DG-12）。
         hashAlgorithm: cmd.hashAlgorithm ?? 'sha256',
