@@ -22,3 +22,15 @@ test('peer range 覆盖当前 0.3.0-rc 宿主且不越过 0.3.x 边界', () => {
     assert.match(range, /<0\.3\.1$/, `${name} 应允许当前 0.3.0-rc 宿主且不超过 0.3.x`)
   }
 })
+
+test('bundle patch 安装后即挂载安全控制面，危险自动化仍默认关闭', () => {
+  const patch = readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')
+  assert.match(patch, /insert:/)
+  assert.match(patch, /id: dsh-long-task-continuity/)
+  assert.match(patch, /name: dsh-long-task-continuity/)
+  assert.match(patch, /enabled: true/)
+  assert.match(patch, /registerTools: true/)
+  assert.doesNotMatch(patch, /autoRotationEnabled: true/)
+  assert.doesNotMatch(patch, /enforceAdmission: true/)
+})
+

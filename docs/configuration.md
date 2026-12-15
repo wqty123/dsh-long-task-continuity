@@ -8,7 +8,7 @@
 | 设置项 | 默认 | 作用 |
 | --- | --- | --- |
 | `enabled` | `true` | 总开关。关掉即不订阅事件、不写存储、不注册工具（已有记录保留） |
-| `registerTools` | `false` | 注册 22 个模型可见工具 |
+| `registerTools` | `false` | 注册 23 个模型可见工具；发布 bundle patch 安装后显式置 `true` |
 | `missionId` | 空 | 本实例绑定的 Mission；留空表示还没开 |
 | `autoRotationEnabled` | `false` | 自动换会话。关闭时只报观察到的轮换线，不动手 |
 | `probesAcknowledged` | `false` | 操作者签字：实测项已在本部署逐项核对。没有它，自动轮换与准入守卫无法入场 |

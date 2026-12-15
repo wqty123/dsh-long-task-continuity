@@ -12,6 +12,11 @@
 - 修正宿主结构视图：`Agent.steer` 接收 UserMessage，而不是字符串。
 - 修复开发夹具：`make-rig` 的 zod stub 支持 `enum`，`harness` 的每张存储表有独立键空间；harness 现在能跑到 dispose，并新增畸形 final 只注入一次 steering 的端到端冒烟。
 
+### 真机安装激活与 v4 消息来源
+
+- 发布 bundle patch 现在直接挂载安全控制面（`enabled=true`、`registerTools=true`）；自动轮换与准入守卫仍默认关闭。此前空 patch 会让安装后 `/continuity` 被当成普通聊天文本。
+- 所有注入/steering/启动消息的 source 改用插件自己的 producer kind `dsh-long-task-continuity`，不再使用 v4 拒收的 retired wrapper `kind: "plugin"`。
+
 ### 开工简报、预算压力与 wall-clock 入账
 
 在同一 0.3.2 里补齐长任务失控的前半段：任务一开工就把交付物优先、样本量上限、预算阈值和证据转交付路线送到执行者面前，而不是等超时后再补救。

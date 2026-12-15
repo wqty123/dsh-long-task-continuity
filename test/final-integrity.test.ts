@@ -141,4 +141,6 @@ test('final-integrity 接线：宿主 turn-stopping 口、final 文本账本与�
   assert.match(source, /finalTexts\.observe\(sessionId, event\)/)
   assert.match(source, /closureGaps\(state, task\.taskId\)/)
   assert.match(source, /decideFinalIntegrity\(/)
+  assert.doesNotMatch(source, /kind: 'plugin', plugin: name/)
+  assert.match(source, /source: \{ kind: name \} as never/)
 })

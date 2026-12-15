@@ -663,7 +663,7 @@ export function apply(ctx: Context, rawConfig: unknown): void {
     const makeMessage: SeedMessageFactory = (text, source) =>
       createUserMessage({
         content: [{ type: 'text', text: `${SEED_MARKER}${source.rpcId}${SEED_MARKER}\n${text}` }],
-        source: { kind: 'plugin', plugin: name } as never,
+        source: { kind: name } as never,
       })
 
     // —— 能力探针：只读，挂载即跑一次，结论进日志；自动侧受它门禁。
@@ -877,7 +877,7 @@ export function apply(ctx: Context, rawConfig: unknown): void {
       if (found.error !== undefined) throw new Error(`resolveAgent ${sessionId}：${found.error.code ?? 'unknown'} ${found.error.message ?? ''}`)
       const agent = found.agent
       if (agent === undefined) throw new Error(`resolveAgent ${sessionId} 未返回 agent`)
-      await agent.followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'plugin', plugin: name } as never }))
+      await agent.followup(createUserMessage({ content: [{ type: 'text', text }], source: { kind: name } as never }))
     }
 
     /**
@@ -1669,7 +1669,7 @@ export function apply(ctx: Context, rawConfig: unknown): void {
             if (after !== null && attempt !== undefined && task !== undefined && inject !== undefined) {
               inject.call(invocation.agent, createUserMessage({
                 content: [{ type: 'text', text: renderExecutionBrief({ state: after, task, attempt, budget: availability(after) }) }],
-                source: { kind: 'plugin', plugin: name } as never,
+                source: { kind: name } as never,
               }))
             }
           }
@@ -2447,7 +2447,7 @@ export function apply(ctx: Context, rawConfig: unknown): void {
             budgetPressureSent.set(attempt.attemptId, bucket)
             const notice = createUserMessage({
               content: [{ type: 'text', text: renderBudgetNotice({ task, attempt, budget, pressure, bucket }) }],
-              source: { kind: 'plugin', plugin: name } as never,
+              source: { kind: name } as never,
             })
             logger.info(`${name}: budget-pressure 已并入当前步消息（actor=${actor?.actorId ?? '?'} task=${task.taskId} attempt=${attempt.attemptId} bucket=${bucket}）。`)
             return { ...decision, messages: [...decision.messages, notice] }
@@ -2491,7 +2491,7 @@ export function apply(ctx: Context, rawConfig: unknown): void {
       finalRecovery.set(key, recoveryCount + 1)
       steer.call(agent, createUserMessage({
         content: [{ type: 'text', text: decision.prompt }],
-        source: { kind: 'plugin', plugin: name } as never,
+        source: { kind: name } as never,
       }))
       logger.info(`${name}: final-integrity 已追加一次收口 steering（actor=${actor.actorId} task=${task.taskId} turn=${turn} reason=${decision.reason}）。`)
       return undefined

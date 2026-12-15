@@ -37,6 +37,8 @@
 dsh plugin --profile web add dsh-long-task-continuity
 ```
 
+安装 bundle 会挂载安全控制面（`enabled=true`、`registerTools=true`）；自动轮换与准入守卫仍默认关闭，需在真机核对探针后显式打开。
+
 开账顺序：
 
 ```
